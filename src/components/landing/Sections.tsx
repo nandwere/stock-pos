@@ -190,6 +190,20 @@ export function HowItWorks() {
 
 // ───────────────────────────── Pricing ─────────────────────────────
 export function Pricing({ plans }: { plans: PlanConfig[] }) {
+  if (plans.length === 0) {
+    return (
+      <section id="pricing" className="bg-white py-20 scroll-mt-16">
+        <div className="max-w-2xl mx-auto px-5 text-center">
+          <p className={eyebrow}>Pricing</p>
+          <h2 className="mt-2 text-3xl sm:text-4xl font-bold text-gray-900">Start free, upgrade when you are ready</h2>
+          <p className="mt-3 text-lg text-gray-700">Create an account to see the plans and prices, and pay only when your business needs more.</p>
+          <Link href="/signup" className="mt-6 inline-flex items-center gap-2 rounded-xl bg-blue-600 text-white font-semibold px-6 py-3 hover:bg-blue-700">
+            Create your free account <ArrowRight className="w-5 h-5" />
+          </Link>
+        </div>
+      </section>
+    );
+  }
   return (
     <section id="pricing" className="bg-white py-20 scroll-mt-16">
       <div className={wrap}>
@@ -202,7 +216,7 @@ export function Pricing({ plans }: { plans: PlanConfig[] }) {
         <div className={`mt-12 grid gap-6 sm:grid-cols-2 ${plans.length >= 4 ? 'lg:grid-cols-4' : plans.length === 3 ? 'lg:grid-cols-3' : ''} items-stretch`}>
           {plans.map((p) => {
             const free = !p.contactOnly && p.price === 0;
-            const cta = p.contactOnly ? { href: '/support', label: 'Talk to us' } : free ? { href: '/signup', label: 'Start free' } : { href: '/signup', label: (p.trialDays ?? 0) > 0 ? `Try free for ${p.trialDays} days` : `Choose ${p.name}` };
+            const cta = p.contactOnly ? { href: '/support', label: 'Talk to us' } : free ? { href: '/signup', label: 'Start free' } : { href: '/signup', label: p.trialDays != null && p.trialDays > 0 ? `Try free for ${p.trialDays} days` : `Choose ${p.name}` };
             return (
               <div key={p.key} className={`relative flex flex-col rounded-2xl bg-white p-7 ${p.isPopular ? 'border-2 border-blue-600 shadow-xl shadow-blue-600/10' : 'border border-gray-300 shadow-sm'}`}>
                 {p.isPopular && <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 rounded-full bg-blue-600 text-white text-xs font-bold px-3.5 py-1">Most popular</span>}

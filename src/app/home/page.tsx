@@ -25,10 +25,17 @@ export function generateMetadata(): Metadata {
 
 export default async function LandingPage() {
   const { name, appUrl } = platformDetails();
-  const [allPlans, defaultPlan, session] = await Promise.all([getPlans(), getDefaultPlan(), getSession().catch(() => null)]);
-  const plans = allPlans.filter((p) => p.isActive && p.isPublic);
-
-  const trialLine = defaultPlan?.trialDays != null && defaultPlan.trialDays > 0 ? `${defaultPlan.trialDays}-day free ${defaultPlan.name} trial. No card needed.` : null;
+  // The public page must never go down because of a database problem (for example a migration
+  // that has not been applied yet): log it and show the page without the price cards.
+  const [plans, trialLine, session] = await Promise.all([
+    getPlans()
+      .then((all) => all.filter((p) => p.isActive && p.isPublic))
+      .catch((err) => { console.error('[home] could not load plans:', err); return [] as Awaited<ReturnType<typeof getPlans>>; }),
+    getDefaultPlan()
+      .then((s) => (typeof s.trialDays === 'number' && s.trialDays > 0 ? `${s.trialDays}-day free ${s.name} trial. No card needed.` : null))
+      .catch(() => null),
+    getSession().catch(() => null),
+  ]);
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -40,7 +47,7 @@ export default async function LandingPage() {
         operatingSystem: 'Web',
         description: DESCRIPTION,
         ...(appUrl ? { url: appUrl } : {}),
-        offers: plans.filter((p) => !p.contactOnly).map((p) => ({ '@type': 'Offer', name: p.name, price: p.price, priceCurrency: 'KES' })),
+        offers: plans.filter((p: { contactOnly: any; }) => !p.contactOnly).map((p) => ({ '@type': 'Offer', name: p.name, price: p.price, priceCurrency: 'KES' })),
       },
       {
         '@type': 'FAQPage',
