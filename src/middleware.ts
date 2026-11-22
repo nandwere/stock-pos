@@ -29,6 +29,16 @@ const FEATURE_GATES: Record<string, Feature> = {
   '/pos': 'sales',
 };
 
+// Hosts that show the marketing landing page at "/" to signed-out visitors, e.g.
+// LANDING_HOSTS=stockpos.work.gd,www.stockpos.work.gd ("*" = every host). Unset = off:
+// "/" then keeps sending signed-out visitors to the sign-in page. The page is always at /home.
+function isLandingHost(request: NextRequest): boolean {
+  const hosts = (process.env.LANDING_HOSTS ?? '').toLowerCase().split(',').map(h => h.trim()).filter(Boolean);
+  if (hosts.length === 0) return false;
+  const hostname = (request.headers.get('x-forwarded-host') ?? request.nextUrl.hostname).toLowerCase().split(':')[0];
+  return hosts.includes('*') || hosts.includes(hostname);
+}
+
 function resolveMerchantSlug(request: NextRequest): string {
   const hostname = request.headers.get('x-forwarded-host') ?? request.nextUrl.hostname;
   // console.log('Resolving merchant slug for hostname:', hostname);
@@ -37,7 +47,7 @@ function resolveMerchantSlug(request: NextRequest): string {
 
 // ── Route classification ───────────────────────────────────────────
 // /support and /terms are public and, unlike the auth pages, stay reachable when signed in
-const PUBLIC_ROUTES = ['/login', '/signup', '/forgot-password', '/reset-password', '/change-password', '/store', '/support', '/terms'];
+const PUBLIC_ROUTES = ['/login', '/signup', '/forgot-password', '/reset-password', '/change-password', '/store', '/support', '/terms', '/home', '/robots.txt', '/sitemap.xml'];
 const AUTH_ROUTES = ['/login', '/signup', '/forgot-password', '/reset-password', '/change-password'];
 
 // ── Middleware ─────────────────────────────────────────────────────
@@ -71,6 +81,11 @@ export async function middleware(request: NextRequest) {
   }
 
   const token = request.cookies.get('session')?.value;
+
+  // Signed-out visitor on a landing host: show the marketing page at "/"
+  if (pathname === '/' && !token && isLandingHost(request)) {
+    return withSlug(NextResponse.rewrite(new URL('/home', request.url)));
+  }
 
   // No token → redirect to login
   if (!token) {
