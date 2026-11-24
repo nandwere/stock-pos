@@ -3,7 +3,7 @@ import { randomInt } from 'crypto';
 import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
 import { createDefaultRoles } from '@/lib/permissions.server';
-import { getSignupPlan } from '@/lib/plans.server';
+import { getDefaultPlan } from '@/lib/plans.server';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
 import { validateSignup } from '@/lib/signup';
 import { sendSignupCodeEmail } from '@/lib/email';
@@ -65,7 +65,7 @@ export async function POST(request: NextRequest) {
     ? await prisma.merchant.findFirst({ where: { slug: refSlug, isActive: true }, select: { slug: true } })
     : null;
 
-  const { plan, trialDays } = await getSignupPlan();
+  const { name, key, trialDays } = await getDefaultPlan();
   const code = String(randomInt(100000, 1000000));
   const hashed = await bcrypt.hash(input.password, 10);
 
@@ -74,11 +74,11 @@ export async function POST(request: NextRequest) {
       const merchant = await tx.merchant.create({
         data: {
           name: input.businessName, slug: input.slug, email: input.email, phone: input.phone || null,
-          plan: plan.key, isActive: false, verifiedAt: null,
+          plan: key, isActive: false, verifiedAt: null,
           termsAcceptedAt: new Date(), termsVersion: TERMS_VERSION,
           referredBy: referrer?.slug ?? null,
-          planExpiresAt: trialDays > 0 ? new Date(Date.now() + trialDays * 86_400_000) : null,
-          planIsTrial: trialDays > 0,
+          planExpiresAt: typeof trialDays === 'number' && trialDays > 0 ? new Date(Date.now() + trialDays * 86_400_000) : null,
+          planIsTrial: typeof trialDays === 'number' && trialDays > 0,
         },
       });
       const roleIds = await createDefaultRoles(tx, merchant.id);
