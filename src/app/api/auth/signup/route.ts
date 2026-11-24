@@ -3,7 +3,7 @@ import { randomInt } from 'crypto';
 import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
 import { createDefaultRoles } from '@/lib/permissions.server';
-import { getDefaultPlan } from '@/lib/plans.server';
+import { getSignupPlan } from '@/lib/plans.server';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
 import { validateSignup } from '@/lib/signup';
 import { sendSignupCodeEmail } from '@/lib/email';
@@ -59,7 +59,13 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { trialDays = 0, ...plan } = await getDefaultPlan();
+  // "Sell with us" link on a store: ?ref=<store slug>. Only kept if it is a real store.
+  const refSlug = String(b.ref ?? '').trim().toLowerCase();
+  const referrer = /^[a-z0-9-]{2,30}$/.test(refSlug)
+    ? await prisma.merchant.findFirst({ where: { slug: refSlug, isActive: true }, select: { slug: true } })
+    : null;
+
+  const { plan, trialDays } = await getSignupPlan();
   const code = String(randomInt(100000, 1000000));
   const hashed = await bcrypt.hash(input.password, 10);
 
@@ -70,6 +76,7 @@ export async function POST(request: NextRequest) {
           name: input.businessName, slug: input.slug, email: input.email, phone: input.phone || null,
           plan: plan.key, isActive: false, verifiedAt: null,
           termsAcceptedAt: new Date(), termsVersion: TERMS_VERSION,
+          referredBy: referrer?.slug ?? null,
           planExpiresAt: trialDays > 0 ? new Date(Date.now() + trialDays * 86_400_000) : null,
           planIsTrial: trialDays > 0,
         },

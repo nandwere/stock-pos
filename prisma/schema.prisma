@@ -146,6 +146,7 @@ model Merchant {
   // Which version of the Terms and Conditions the owner accepted at sign-up (null for merchants an admin created)
   termsAcceptedAt DateTime?
   termsVersion    String?
+  referredBy      String? // slug of the store whose "Sell with us" link brought this merchant to sign up
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
   storefrontPhone     String?
@@ -159,6 +160,7 @@ model Merchant {
   // Relations
   planConfig        Plan              @relation(fields: [plan], references: [key], onDelete: Restrict)
   invoices          Invoice[]
+  sellerInquiries   SellerInquiry[]
   users             User[]
   categories        Category[]
   products          Product[]
@@ -415,7 +417,7 @@ model Shift {
 model Settings {
   id          String   @id @default(cuid())
   merchantId  String
-  key         String   @unique
+  key         String // unique per merchant (see @@unique below), NOT across the whole database
   value       String
   description String?
   updatedAt   DateTime @updatedAt
@@ -492,6 +494,7 @@ model Supplier {
   merchant Merchant  @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   expenses Expense[]
   products Product[] // supplier can be linked to products
+  sellerInquiries SellerInquiry[]
 
   @@unique([merchantId, name])
   @@index([merchantId])
@@ -901,4 +904,41 @@ model SupportRequest {
   resolvedAt   DateTime?
 
   @@index([status, createdAt])
+}
+
+// ─────────────────────────────────────────────
+// "Sell with us": people who want to supply products to a merchant's online store
+// ─────────────────────────────────────────────
+
+enum SellerInquiryStatus {
+  NEW
+  CONTACTED
+  ACCEPTED
+  DECLINED
+}
+
+model SellerInquiry {
+  id            String              @id @default(cuid())
+  merchantId    String
+  ref           String // SEL-2026-0001, numbered per merchant
+  name          String
+  phone         String
+  email         String?
+  businessName  String?
+  location      String
+  offering      String // what they want to sell
+  quantity      String? // how much, how often
+  priceNote     String? // what they are asking
+  message       String?
+  status        SellerInquiryStatus @default(NEW)
+  internalNotes String? // visible to the merchant's staff only
+  supplierId    String? // set when converted to a Supplier
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  merchant Merchant  @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  supplier Supplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+
+  @@unique([merchantId, ref])
+  @@index([merchantId, status, createdAt])
 }

@@ -3,7 +3,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { LifeBuoy, LogOut, User, ChevronDown } from 'lucide-react';
+import { LifeBuoy, LogOut, User, ChevronDown, Home } from 'lucide-react';
 import { NotificationBell } from './NotificationBell';
 import { Sidebar } from './Sidebar';
 import { CurrentUser } from '@/lib/auth';
@@ -46,6 +46,7 @@ export function Header({ user, onMenuClick, open }: HeaderProps) {
       </div>
 
       <div className="flex items-center gap-4">
+        <Home className="w-5 h-5" onClick={() => router.push('/')} />
         {/* Notifications */}
         <NotificationBell userId={user?.id} />
 

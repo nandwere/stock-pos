@@ -28,6 +28,11 @@ export interface MerchantSettings {
     auto_backup: string;
     backup_frequency: string;
     price_includes_tax: string;
+    sell_with_us_enabled: string;
+    sell_with_us_title: string;
+    sell_with_us_text: string;
+    sell_with_us_suppliers: string;
+    sell_with_us_merchants: string;
 }
 
 export const DEFAULTS: MerchantSettings = {
@@ -41,6 +46,8 @@ export const DEFAULTS: MerchantSettings = {
     daily_report_email: 'true', require_password_change: 'false',
     session_timeout: '30', two_factor_auth: 'false',
     auto_backup: 'true', backup_frequency: 'daily', price_includes_tax: 'true',
+    sell_with_us_enabled: 'false', sell_with_us_title: '', sell_with_us_text: '',
+    sell_with_us_suppliers: 'true', sell_with_us_merchants: 'true',
 };
 
 // ── Hooks ─────────────────────────────────────────────────────────────────────

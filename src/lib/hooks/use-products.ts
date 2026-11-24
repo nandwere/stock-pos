@@ -47,7 +47,7 @@ async function updateProduct({ id, data }: { id: string; data: any }) {
   return response.json();
 }
 
-async function deleteProduct(id: string) {
+export async function deleteProduct(id: string) {
   const response = await fetch(`/api/inventory/${id}`, {
     method: 'DELETE',
   });

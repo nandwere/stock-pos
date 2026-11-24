@@ -2,6 +2,7 @@
 import { notFound } from 'next/navigation';
 import { prisma } from '@/lib/prisma';
 import { StorefrontClient } from './StorefrontClient';
+import { getSellWithUsConfig } from '@/lib/sell-with-us.server';
 
 export default async function StorefrontPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -62,9 +63,13 @@ export default async function StorefrontPage({ params }: { params: Promise<{ slu
     }),
   ]);
 
+  // A settings problem must never take the whole store down: just hide the section
+  const sellWithUs = await getSellWithUsConfig(merchant.id).catch(() => null);
+
   return (
     <StorefrontClient
       slug={slug}
+      sellWithUs={sellWithUs}
       store={{
         name: merchant.name,
         logoUrl: merchant.logoUrl,

@@ -312,6 +312,12 @@ export default function MerchantEditPage() {
           </Field>
         </div>
 
+        {merchant.referredBy && (
+          <p className="text-sm text-gray-700 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2">
+            Referred by the store <strong>{merchant.referredBy}</strong> (“Sell with us” link)
+          </p>
+        )}
+
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Field label="Plan expires">
             <input type="date" value={form.planExpiresAt}

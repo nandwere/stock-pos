@@ -274,3 +274,34 @@ export async function sendSupportAckEmail(to: string, d: { ref: string; name: st
       para(`Your reference is <strong>${esc(d.ref)}</strong>. Quote it if you write to us again. We will reply to this email address.`)),
   });
 }
+
+// ── "Sell with us" emails ───────────────────────────────────────────────────
+
+export async function sendSellerInquiryEmail(
+  to: string,
+  d: { storeName: string; ref: string; name: string; phone: string; email?: string | null; businessName?: string | null; location: string; offering: string; quantity?: string | null; priceNote?: string | null; message?: string | null; dashboardUrl: string },
+) {
+  const row = (k: string, v?: string | null) => (v ? para(`<strong>${esc(k)}:</strong> ${esc(v)}`) : '');
+  await transporter.sendMail({
+    from: `"Stock POS" <${process.env.GMAIL_USER}>`,
+    to,
+    ...(d.email ? { replyTo: `"${d.name.replace(/"/g, '')}" <${d.email}>` } : {}),
+    subject: `New "Sell with us" application ${d.ref} – ${d.businessName || d.name}`,
+    html: shell(`New seller application for ${d.storeName}`,
+      row('Name', d.name) + row('Business', d.businessName) + row('Phone', d.phone) + row('Email', d.email) + row('Location', d.location) +
+      `<div style="white-space:pre-wrap;background:#f3f4f6;border-radius:8px;padding:16px;color:#111827;line-height:1.5;margin-bottom:16px;"><strong>Wants to sell:</strong>\n${esc(d.offering)}</div>` +
+      row('Quantity', d.quantity) + row('Asking price', d.priceNote) + row('Message', d.message) +
+      button(d.dashboardUrl, 'Open Seller requests')),
+  });
+}
+
+export async function sendSellerInquiryAckEmail(to: string, d: { storeName: string; name: string; ref: string }) {
+  await transporter.sendMail({
+    from: `"Stock POS" <${process.env.GMAIL_USER}>`,
+    to,
+    subject: `We received your application (${d.ref})`,
+    html: shell('Thank you',
+      para(`Hi ${esc(d.name)}, ${esc(d.storeName)} has received your application to sell with them.`) +
+      para(`Your reference is <strong>${esc(d.ref)}</strong>. They will contact you if there is a match.`)),
+  });
+}

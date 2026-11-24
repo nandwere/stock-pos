@@ -111,12 +111,27 @@ export async function GET() {
     }
   }
 
+  // ── "Sell with us" applications waiting for a reply ────────────────────────
+  if (actor.can('suppliers.manage')) {
+    const fresh = await prisma.sellerInquiry.findMany({
+      where: { merchantId, status: 'NEW' }, orderBy: { createdAt: 'desc' }, select: { ref: true, businessName: true, name: true }, take: 100,
+    });
+    if (fresh.length) {
+      items.push({
+        key: 'seller-requests', severity: 'info', count: fresh.length, href: '/seller-requests',
+        title: `${plural(fresh.length, 'new seller application')}`,
+        body: `Latest: ${fresh[0].businessName || fresh[0].name}`,
+        fingerprint: hash(fresh.map((f) => f.ref)),
+      });
+    }
+  }
+
   // ── Plan / trial ending ─────────────────────────────────────────────────────
   if (actor.can('billing.manage')) {
     const access = await getMerchantAccess(merchantId);
     const b = access?.billing;
     if (access && b && b.expiresAt && b.state !== 'active') {
-      const what = b.isTrial ? 'free trial' : `${access.plan.name} plan`;
+      const what = b.isTrial ? 'free trial' : `${access.subscribedPlan.name} plan`;
       const on = new Date(b.expiresAt).toLocaleDateString('en-KE', { dateStyle: 'medium', timeZone: 'Africa/Nairobi' });
       items.push({
         key: 'billing', href: '/billing', count: 1,
@@ -124,7 +139,7 @@ export async function GET() {
         title: b.state === 'expiring' ? `Your ${what} ends in ${b.daysLeft} ${b.daysLeft === 1 ? 'day' : 'days'}`
           : b.state === 'grace' ? `Your ${what} has expired` : `You are now on the ${access.plan.name} plan`,
         body: b.state === 'lapsed' ? 'Renew to get your features back' : `Ends ${on}. Renew to avoid interruption`,
-        fingerprint: hash([b.state || 'active', b.expiresAt ? b.expiresAt.toISOString() : '', String(b.daysLeft)]),
+        fingerprint: hash([b.state, b.expiresAt, String(b.daysLeft)]),
       });
     }
   }

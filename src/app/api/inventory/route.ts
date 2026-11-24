@@ -21,7 +21,7 @@ export async function GET(request: NextRequest) {
     const skip = Number(url.searchParams.get('skip') ?? 0);
 
     const where: any = {
-      merchantId,
+      merchantId, isActive: true
     };
     if (q) {
       where.OR = [

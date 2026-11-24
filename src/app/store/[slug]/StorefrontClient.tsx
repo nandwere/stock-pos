@@ -2,6 +2,8 @@
 
 import { Product } from '@/types';
 import { useEffect, useMemo, useState } from 'react';
+import { SellWithUs } from './SellWithUs';
+import type { SellWithUsConfig } from '@/lib/sell-with-us';
 
 // Below this many units, show a "Only N left" warning. Above it, the exact
 // count isn't shown at all — most customers don't need to know there are
@@ -58,11 +60,13 @@ export function StorefrontClient({
   store,
   categories,
   products,
+  sellWithUs = null,
 }: {
   slug: string;
   store: Store;
   categories: Category[];
   products: Product[];
+  sellWithUs?: SellWithUsConfig | null;
 }) {
   const [cart, setCart] = useState<CartLine[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
@@ -180,6 +184,7 @@ export function StorefrontClient({
             </div>
           </div>
           <div>
+            {sellWithUs && <a href="#sell" className="text-sm font-semibold text-emerald-700 hidden sm:inline mr-4">{sellWithUs.title}</a>}
             <a href="#contact" className="text-sm text-gray-600 hidden sm:inline mr-3">Contact</a>
             <button
               onClick={() => {
@@ -309,9 +314,12 @@ export function StorefrontClient({
         )}
       </div>
 
+      {/* ── Sell with us (merchant can switch this on in Settings → Online Store) ── */}
+      {sellWithUs && <SellWithUs slug={slug} storeName={store.name} config={sellWithUs} />}
+
       {/* ── Contact & location ── */}
       {(store.phone || store.whatsapp || store.email || store.address || mapQuery(store)) && (
-        <section id="contact" className="max-w-5xl mx-auto px-4 pb-24">
+        <section id="contact" className={`max-w-5xl mx-auto px-4 pb-24 ${sellWithUs ? 'pt-14' : ''}`}>
           <h2 className="text-xl font-bold mb-4">Contact &amp; location</h2>
           <div className="grid md:grid-cols-2 gap-4">
             <div className="bg-white border rounded-xl p-5 space-y-3 text-sm">

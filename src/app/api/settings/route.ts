@@ -10,6 +10,7 @@ const SETTING_KEYS = [
   'low_stock_threshold', 'email_notifications', 'sms_notifications',
   'daily_report_email', 'require_password_change', 'session_timeout',
   'two_factor_auth', 'auto_backup', 'backup_frequency', 'price_includes_tax',
+  'sell_with_us_enabled', 'sell_with_us_title', 'sell_with_us_text', 'sell_with_us_suppliers', 'sell_with_us_merchants',
 ];
 
 // ── GET /api/settings ─────────────────────────────────────────────────────────

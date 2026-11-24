@@ -140,14 +140,34 @@ export async function DELETE(
 
     const { id } = await params;
 
-    await prisma.product.delete({
-      where: { id, merchantId }
+    const product = await prisma.product.findFirst({
+      where: { id, merchantId },
+      select: { id: true },
     });
-
-    return NextResponse.json(
-      { message: 'Product deleted successfully' },
-      { status: 200 }
-    );
+    if (!product) {
+      return NextResponse.json({ error: 'Product not found' }, { status: 404 });
+    }
+    try {
+      // Never sold -> safe to remove completely
+      await prisma.product.delete({ where: { id, merchantId } });
+      return NextResponse.json({ message: 'Product deleted successfully' });
+    } catch (err) {
+      if (
+        err instanceof Prisma.PrismaClientKnownRequestError &&
+        err.code === 'P2003'
+      ) {
+        // Referenced by sales (or orders) -> archive instead
+        await prisma.product.update({
+          where: { id, merchantId },
+          data: { isActive: false },
+        });
+        return NextResponse.json({
+          message: 'Product has sales history, so it was archived instead of deleted',
+          archived: true,
+        });
+      }
+      throw err;
+    }
   } catch (error) {
     console.error('Error deleting product:', error);
     return NextResponse.json(

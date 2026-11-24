@@ -14,6 +14,7 @@ import {
     Plus,
     ArrowUp,
     ArrowDown,
+    Store,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
@@ -36,6 +37,7 @@ const TABS = [
     { id: 'pos', label: 'POS Settings', icon: Printer },
     { id: 'payment', label: 'Payment Requests', icon: RefreshCw },
     { id: 'notifications', label: 'Notifications', icon: Bell },
+    { id: 'store', label: 'Online Store', icon: Store },
     { id: 'users', label: 'User Management', icon: Users },
     { id: 'roles', label: 'Roles & Permissions', icon: KeyRound },
     { id: 'security', label: 'Security', icon: Shield },
@@ -157,6 +159,7 @@ function SettingsContent() {
                         {activeTab === 'currency' && <CurrencyTaxTab form={form} set={set} />}
                         {activeTab === 'pos' && <POSTab form={form} set={set} />}
                         {activeTab === 'notifications' && <NotificationsTab form={form} set={set} />}
+                        {activeTab === 'store' && <OnlineStoreTab form={form} set={set} />}
                         {activeTab === 'users' && <UserManagementTab />}
                         {activeTab === 'security' && <SecurityTab form={form} set={set} />}
                         {activeTab === 'catalog' && isAdmin && <CatalogTab />}
@@ -402,6 +405,42 @@ function NotificationsTab({ form, set }: TabProps) {
                     checked={form.daily_report_email === 'true'}
                     onChange={v => set('daily_report_email', String(v))} />
             </div>
+        </Section>
+    );
+}
+
+// ── Tab: Online Store ("Sell with us") ────────────────────────────────────────
+
+function OnlineStoreTab({ form, set }: TabProps) {
+    const on = form.sell_with_us_enabled === 'true';
+    return (
+        <Section title="Sell with us" description="Add a section to your online store that invites people to supply you or open their own shop">
+            <Toggle label="Show “Sell with us” on my online store"
+                description="Applications to supply you arrive under Seller requests, and you are emailed each time"
+                checked={on} onChange={v => set('sell_with_us_enabled', String(v))} />
+
+            {on && (
+                <div className="mt-6 space-y-5">
+                    <Field label="Heading" hint="Leave empty to use “Sell with us”">
+                        <Input value={form.sell_with_us_title} maxLength={40} placeholder="Sell with us"
+                            onChange={v => set('sell_with_us_title', v)} />
+                    </Field>
+                    <Field label="Short description" hint="One or two sentences shown next to the options">
+                        <Input value={form.sell_with_us_text} maxLength={200}
+                            placeholder="Grow with us. Supply us products, or open an online shop of your own."
+                            onChange={v => set('sell_with_us_text', v)} />
+                    </Field>
+                    <div className="space-y-3">
+                        <Toggle label="Accept applications to supply products" description="Shows the “Apply to supply” form"
+                            checked={form.sell_with_us_suppliers !== 'false'}
+                            onChange={v => set('sell_with_us_suppliers', String(v))} />
+                        <Toggle label="Invite people to open their own shop" description="Shows a “Create your shop” button that goes to sign-up and records that you referred them"
+                            checked={form.sell_with_us_merchants !== 'false'}
+                            onChange={v => set('sell_with_us_merchants', String(v))} />
+                    </div>
+                    <p className="text-xs text-gray-600">Your online store must be switched on for this section to appear. Changes show on the store straight away after saving.</p>
+                </div>
+            )}
         </Section>
     );
 }

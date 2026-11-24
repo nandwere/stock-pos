@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import {
   LayoutDashboard, Package, ShoppingCart, ClipboardList, BarChart3, Users,
-  Settings, Tag, ShoppingBag, Building2, CreditCard, ChevronDown, Receipt, LifeBuoy,
+  Settings, Tag, ShoppingBag, Building2, CreditCard, ChevronDown, Receipt, LifeBuoy, Handshake,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useSettings } from '@/lib/hooks/use-settings';
@@ -118,6 +118,13 @@ const navigationItems: NavItem[] = [
     permission: 'stock.adjust'
   },
   {
+    href: '/suppliers',
+    label: 'Suppliers',
+    icon: Building2,
+    group: 'inventory',
+    permission: 'suppliers.manage'
+  },
+  {
     href: '/reports/sales',
     label: 'Sales Reports',
     icon: BarChart3,
@@ -160,9 +167,9 @@ const navigationItems: NavItem[] = [
     permission: 'plans.manage',
   },
   {
-    href: '/suppliers',
-    label: 'Suppliers',
-    icon: Building2,
+    href: '/seller-requests',
+    label: 'Seller requests',
+    icon: Handshake,
     group: 'management',
     permission: 'suppliers.manage'
   },

@@ -23,15 +23,16 @@ export function platformDetails() {
 type Tx = Prisma.TransactionClient;
 
 /** INV-2026-0001 / RCT-2026-0001 / SUP-2026-0001. The counter row is locked by the upsert, so numbers never collide. */
-export async function nextNumber(tx: Tx, prefix: 'INV' | 'RCT' | 'SUP'): Promise<string> {
+export async function nextNumber(tx: Tx, prefix: 'INV' | 'RCT' | 'SUP' | 'SEL', scope?: string): Promise<string> {
   const year = new Date().getUTCFullYear();
-  const key = `${prefix}-${year}`;
+  const label = `${prefix}-${year}`;
+  const key = scope ? `${label}:${scope}` : label; // scope = a merchant id, for numbers that restart per merchant
   const row = await tx.billingCounter.upsert({
     where: { key },
     update: { value: { increment: 1 } },
     create: { key, value: 1 },
   });
-  return `${key}-${String(row.value).padStart(4, '0')}`;
+  return `${label}-${String(row.value).padStart(4, '0')}`;
 }
 
 /** Creates an invoice for buying `months` of `planKey`, or returns the open one for the same purchase. */

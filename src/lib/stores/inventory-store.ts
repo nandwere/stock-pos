@@ -1,6 +1,7 @@
 // lib/stores/inventory-store.ts
 import { create } from 'zustand';
 import { devtools } from 'zustand/middleware';
+import { deleteProduct } from '../hooks/use-products';
 
 interface Product {
   id: string;
@@ -82,10 +83,16 @@ export const useInventoryStore = create<InventoryStore>()(
           )
         })),
 
-      deleteProduct: (id) =>
+      deleteProduct: (id) => {
         set(state => ({
           products: state.products.filter(p => p.id !== id)
         })),
+        deleteProduct(id).catch(error => {
+          console.error('Failed to delete product:', error);
+          set({ error: 'Failed to delete product' });
+        });
+      },
+
 
       setSelectedCategory: (category) => set({ selectedCategory: category }),
       setSearchQuery: (query) => set({ searchQuery: query }),

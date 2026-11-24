@@ -42,6 +42,12 @@ export function InventoryList() {
   if (isLoading) return <div>Loading...</div>;
   if (error) return <div>Error: {error.message}</div>;
 
+  function handleDeleteProduct(id: string) {
+    // Call the delete mutation from the store
+    const deleteProduct = useInventoryStore.getState().deleteProduct;
+    deleteProduct(id);
+  }
+
   return (
     <div className="p-1 space-y-6">
       {/* Header */}
@@ -243,7 +249,7 @@ export function InventoryList() {
                         <button
                           onClick={() => {
                             if (confirm('Are you sure you want to delete this product?')) {
-                              // setProducts(products.filter(p => p.id !== product.id));
+                              handleDeleteProduct(product.id); // Call the delete mutation
                             }
                           }}
                           className="text-red-600 hover:text-red-900"

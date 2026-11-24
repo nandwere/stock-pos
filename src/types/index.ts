@@ -18,6 +18,7 @@ export interface Merchant {
   trialEndsAt: Date | null;
   planExpiresAt: Date | string | null;
   planIsTrial: boolean;
+  referredBy?: string | null;
   createdAt: Date;
   updatedAt: Date;
 }

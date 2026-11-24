@@ -49,6 +49,7 @@ export default function SignupPage() {
   const [loading, setLoading] = useState(false);
   const [digits, setDigits] = useState<string[]>(['', '', '', '', '', '']);
   const [info, setInfo] = useState<{ planName: string; trialDays: number } | null>(null);
+  const [ref, setRef] = useState('');
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const boxes = useRef<(HTMLInputElement | null)[]>([]);
 
@@ -57,6 +58,7 @@ export default function SignupPage() {
   const pw = strength(f.password);
 
   useEffect(() => {
+    setRef(new URLSearchParams(window.location.search).get('ref') ?? '');
     fetch('/api/auth/signup/info').then((r) => (r.ok ? r.json() : null)).then(setInfo).catch(() => {});
   }, []);
 
@@ -97,7 +99,7 @@ export default function SignupPage() {
     try {
       const res = await fetch('/api/auth/signup', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...f, confirm: undefined }),
+        body: JSON.stringify({ ...f, confirm: undefined, ref: ref || undefined }),
       });
       const d = await res.json();
       if (res.status === 409 && d.code === 'PENDING_VERIFICATION') { setStep('verify'); return setNotice(d.error); }
