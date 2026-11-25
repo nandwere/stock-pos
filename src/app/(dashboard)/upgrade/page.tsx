@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Check, Zap, Phone, Copy, CheckCheck, X, Loader2, Receipt, FileText } from 'lucide-react';
-import { FEATURE_NAMES, formatPlanPrice, limitLabel, planColorClass, type PlanConfig } from '@/lib/plans';
+import { FEATURE_KEYS, FEATURE_NAMES, formatPlanPrice, limitLabel, planColorClass, type PlanConfig } from '@/lib/plans';
 import { usePlans } from '@/lib/hooks/use-plans';
 import { useBillingStatus, useCreateInvoice } from '@/lib/hooks/use-billing';
 import { PAY_NAME as MPESA_NAME, PAY_NUMBER as MPESA_NUMBER, PERIOD_OPTIONS, type InvoiceView } from '@/lib/billing-shared';
@@ -12,11 +12,11 @@ import { makeMoney } from '@/lib/receipt-shared';
 
 function PaymentModal({ invoice, colorKey, onClose }: { invoice: InvoiceView; colorKey?: string; onClose: () => void }) {
   const meta = { label: invoice.planName, color: planColorClass(colorKey), price: makeMoney(invoice.currency)(invoice.amount) };
-  const [code, setCode]       = useState('');
-  const [copied, setCopied]   = useState(false);
+  const [code, setCode] = useState('');
+  const [copied, setCopied] = useState(false);
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
-  const [error, setError]     = useState('');
+  const [error, setError] = useState('');
 
   function copyNumber() {
     navigator.clipboard.writeText(MPESA_NUMBER.replace(/\s/g, ''));
@@ -33,10 +33,10 @@ function PaymentModal({ invoice, colorKey, onClose }: { invoice: InvoiceView; co
     setError('');
     setLoading(true);
     try {
-      const res  = await fetch('/api/merchants/payment-requests', {
-        method:  'POST',
+      const res = await fetch('/api/merchants/payment-requests', {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ invoiceId: invoice.id, transactionCode: code.trim().toUpperCase() }),
+        body: JSON.stringify({ invoiceId: invoice.id, transactionCode: code.trim().toUpperCase() }),
       });
       const data = await res.json();
       if (!res.ok) return setError(data.error || 'Submission failed');
@@ -61,7 +61,7 @@ function PaymentModal({ invoice, colorKey, onClose }: { invoice: InvoiceView; co
               {' · '}{invoice.periodMonths} {invoice.periodMonths === 1 ? 'month' : 'months'}
             </p>
             <a href={`/api/billing/invoices/${invoice.id}/pdf?type=invoice`}
-               className="inline-flex items-center gap-1 text-xs text-blue-600 hover:underline mt-1">
+              className="inline-flex items-center gap-1 text-xs text-blue-600 hover:underline mt-1">
               <FileText className="w-3 h-3" /> Invoice {invoice.number}
             </a>
           </div>
@@ -230,12 +230,12 @@ export default function UpgradePage() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         {plans.map(plan => {
-          const meta      = { label: plan.name, color: planColorClass(plan.color), price: formatPlanPrice(plan), description: plan.description };
+          const meta = { label: plan.name, color: planColorClass(plan.color), price: formatPlanPrice(plan), description: plan.description };
           const isPopular = plan.isPopular;
           const subscribed = plan.key === subscribedKey;
-          const renewable  = subscribed && !!status?.expiresAt;               // paid plan with an end date
-          const isCurrent  = subscribed && !renewable;                         // no expiry: nothing to buy
-          const payable    = !plan.contactOnly && plan.price > 0 && !isCurrent;
+          const renewable = subscribed && !!status?.expiresAt;               // paid plan with an end date
+          const isCurrent = subscribed && !renewable;                         // no expiry: nothing to buy
+          const payable = !plan.contactOnly && plan.price > 0 && !isCurrent;
 
           return (
             <div
@@ -263,10 +263,11 @@ export default function UpgradePage() {
               </div>
 
               <ul className="space-y-2 flex-1">
-                <FeatureLine label={`${limitLabel(plan.maxProducts)} products`} />
                 <FeatureLine label={`${limitLabel(plan.maxUsers)} user${plan.maxUsers === 1 ? '' : 's'}`} />
-                {plan.features.map(f => (
-                  <FeatureLine key={f} label={FEATURE_NAMES[f]} />
+                <FeatureLine label={`${limitLabel(plan.maxStores)} store${plan.maxStores === 1 ? '' : 's'}`} />
+                <FeatureLine label={`${limitLabel(plan.maxProducts)} products`} />
+                {FEATURE_KEYS.map(f => (
+                  <FeatureLine key={f} label={FEATURE_NAMES[f]} included={plan.features.includes(f)} />
                 ))}
               </ul>
 
@@ -316,11 +317,14 @@ export default function UpgradePage() {
   );
 }
 
-function FeatureLine({ label }: { label: string }) {
+function FeatureLine({ label, included = true }: { label: string; included?: boolean }) {
   return (
-    <li className="flex items-center gap-2 text-sm text-gray-700">
-      <Check className="w-4 h-4 text-green-500 flex-shrink-0" />
+    <li className={`flex items-center gap-2 text-sm ${included ? 'text-gray-700' : 'text-gray-400'}`}>
+      {included
+        ? <Check className="w-4 h-4 text-green-500 flex-shrink-0" />
+        : <X className="w-4 h-4 text-gray-300 flex-shrink-0" />}
       {label}
+      <span className="sr-only">{included ? 'included' : 'not included'}</span>
     </li>
   );
 }

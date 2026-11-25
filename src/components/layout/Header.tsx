@@ -24,7 +24,7 @@ export function Header({ user, onMenuClick, open }: HeaderProps) {
     try {
       await fetch('/api/auth/logout', { method: 'POST' });
       queryClient.clear();
-      router.push('/login');
+      router.push('/');
       router.refresh();
     } catch (error) {
       console.error('Logout error:', error);

@@ -109,6 +109,7 @@ model Plan {
   trialDays   Int      @default(0) // > 0: new sign-ups start on this plan free for this many days
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+  maxStores   Int?  @default(1)
 
   merchants       Merchant[]
   paymentRequests PaymentRequest[]
@@ -156,7 +157,7 @@ model Merchant {
   storefrontLat       Decimal? @db.Decimal(9, 6)
   storefrontLng       Decimal? @db.Decimal(9, 6)
   storefrontHours     String?   // e.g. "Mon–Sat 8am–7pm"
-
+  
   // Relations
   planConfig        Plan              @relation(fields: [plan], references: [key], onDelete: Restrict)
   invoices          Invoice[]
@@ -181,6 +182,10 @@ model Merchant {
   priceHistory   PriceHistory[]
   salePayments SalePayment[]
   roles Role[]
+  stores              Store[]
+  customers           Customer[]
+  loyaltyProgram      LoyaltyProgram?
+  loyaltyTransactions LoyaltyTransaction[]
 
   @@index([slug])
   @@index([email])
@@ -213,6 +218,7 @@ model User {
   stockMovements StockMovement[]
   priceChanges   PriceHistory[]
   salePayments SalePayment[]
+  stores   UserStore[]
 
   // Email unique per merchant, not globally
   @@unique([merchantId, email])
@@ -269,6 +275,7 @@ model Product {
   draftItems DraftSaleItem[]
   stockMovements StockMovement[]
   priceHistory   PriceHistory[]
+  storeStocks StoreStock[]
 
   // SKU and barcode unique per merchant
   @@unique([merchantId, sku])
@@ -297,6 +304,10 @@ model Sale {
   change        Decimal       @default(0) @db.Decimal(10, 3)
   notes         String?
   createdAt     DateTime      @default(now())
+  storeId  String?
+  store    Store?   @relation(fields: [storeId], references: [id])
+  customerId String?
+  customer   Customer? @relation(fields: [customerId], references: [id])
 
   settledAt DateTime?   // set when a credit sale is fully paid; null = still open
   payments  SalePayment[]
@@ -305,6 +316,8 @@ model Sale {
   items    SaleItem[]
 
   // Sale number unique per merchant
+  @@index([merchantId, customerId])
+  @@index([merchantId, storeId])
   @@unique([merchantId, saleNumber])
   @@index([merchantId])
   @@index([merchantId, userId])
@@ -360,12 +373,14 @@ model StockAdjustment {
   reason     String
   notes      String?
   createdAt  DateTime        @default(now())
+  storeId  String?
+  store    Store?   @relation(fields: [storeId], references: [id])
 
   merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   product  Product  @relation(fields: [productId], references: [id])
   user     User     @relation(fields: [userId], references: [id])
 
-  @@index([merchantId])
+  @@index([merchantId, storeId])
   @@index([merchantId, productId])
   @@index([merchantId, createdAt])
   @@index([merchantId, type])
@@ -405,11 +420,13 @@ model Shift {
   expectedCash Decimal?  @db.Decimal(10, 3)
   variance     Decimal?  @db.Decimal(10, 3)
   notes        String?
+  storeId  String?
+  store    Store?   @relation(fields: [storeId], references: [id])
 
   merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   user     User     @relation(fields: [userId], references: [id])
 
-  @@index([merchantId])
+  @@index([merchantId, storeId])
   @@index([merchantId, userId])
   @@index([merchantId, startTime])
 }
@@ -777,6 +794,8 @@ model StockMovement {
   referenceId    String?
   note           String?
   createdAt      DateTime          @default(now())
+  storeId  String?
+  store    Store?   @relation(fields: [storeId], references: [id])
 
   merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   product  Product  @relation(fields: [productId], references: [id])
@@ -785,6 +804,7 @@ model StockMovement {
   @@index([merchantId, productId, createdAt])
   @@index([merchantId, createdAt])
   @@index([referenceType, referenceId])
+  @@index([merchantId, storeId])
 }
 
 model PriceHistory {
@@ -941,4 +961,112 @@ model SellerInquiry {
 
   @@unique([merchantId, ref])
   @@index([merchantId, status, createdAt])
+}
+
+model Store {
+  id         String   @id @default(cuid())
+  merchantId String
+  name       String
+  address    String?
+  phone      String?
+  isDefault  Boolean  @default(false) // exactly one per merchant; created at sign-up
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  merchant       Merchant          @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  users          UserStore[]
+  stocks         StoreStock[]
+  sales          Sale[]
+  shifts         Shift[]
+  adjustments    StockAdjustment[]
+  stockMovements StockMovement[]
+
+  @@unique([merchantId, name])
+  @@index([merchantId])
+}
+
+// Which stores a staff member may work in. Owners/admins see all stores regardless.
+model UserStore {
+  userId  String
+  storeId String
+  user    User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  store   Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@id([userId, storeId])
+  @@index([storeId])
+}
+
+// Stock on hand per store. Product stays merchant-wide (shared catalogue + prices).
+model StoreStock {
+  storeId      String
+  productId    String
+  quantity     Decimal  @default(0) @db.Decimal(10, 3)
+  reorderLevel Decimal? @db.Decimal(10, 3) // null = use Product.reorderLevel
+  updatedAt    DateTime @updatedAt
+
+  store   Store   @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([storeId, productId])
+  @@index([productId])
+}
+
+model Customer {
+  id             String   @id @default(cuid())
+  merchantId     String
+  name           String
+  phone          String // normalised 2547XXXXXXXX — the identity key
+  email          String?
+  loyaltyPoints  Int      @default(0) // current balance
+  lifetimePoints Int      @default(0) // total ever earned, for tiers later
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  merchant    Merchant             @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  sales       Sale[]
+  loyaltyTxns LoyaltyTransaction[]
+
+  @@unique([merchantId, phone])
+  @@index([merchantId])
+}
+
+model LoyaltyProgram {
+  merchantId       String  @id
+  isEnabled        Boolean @default(false)
+  spendPerPoint    Int     @default(100) // KES spent to earn 1 point
+  pointValue       Decimal @default(1) @db.Decimal(10, 3) // KES discount per point redeemed
+  minRedeemPoints  Int     @default(50)
+  maxRedeemPercent Int     @default(50) // a sale can be at most this % paid with points
+  updatedAt        DateTime @updatedAt
+
+  merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+}
+
+enum LoyaltyTxnType {
+  EARN
+  REDEEM
+  EARN_REVERSAL   // sale voided/returned: take earned points back
+  REDEEM_REFUND   // sale voided/returned: give redeemed points back
+  ADJUST          // manual correction by staff
+}
+
+model LoyaltyTransaction {
+  id           String         @id @default(cuid())
+  merchantId   String
+  customerId   String
+  saleId       String? // plain scalar, no relation, so Sale needs no extra back-reference
+  userId       String?
+  type         LoyaltyTxnType
+  points       Int // signed
+  balanceAfter Int
+  note         String?
+  createdAt    DateTime       @default(now())
+
+  merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  // A sale can earn / redeem / reverse once each. NULL saleId (manual ADJUST) is exempt.
+  @@unique([saleId, type])
+  @@index([merchantId, customerId, createdAt])
 }

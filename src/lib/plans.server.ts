@@ -8,6 +8,7 @@ import { BillingStateName } from './billing-shared';
 // plan that no longer exists. Locked down on purpose.
 const EMERGENCY: PlanConfig = {
   id: 'emergency', key: 'FREE', name: 'Free', description: '', price: 0, contactOnly: false,
+  maxStores: null,
   maxProducts: 5, maxUsers: 1, features: ['sales', 'inventory'], color: 'gray',
   isPopular: false, isPublic: true, isActive: true, isDefault: true, sortOrder: 0,
 };
@@ -17,6 +18,7 @@ export function toPlanConfig(row: PlanRow): PlanConfig {
     id: row.id, key: row.key, name: row.name, description: row.description,
     price: row.price, contactOnly: row.contactOnly,
     maxProducts: row.maxProducts, maxUsers: row.maxUsers,
+    maxStores: row.maxStores,
     // drop feature keys that no longer exist in code
     features: row.features.filter((f): f is Feature => (FEATURE_KEYS as string[]).includes(f)),
     color: row.color, isPopular: row.isPopular, isPublic: row.isPublic,

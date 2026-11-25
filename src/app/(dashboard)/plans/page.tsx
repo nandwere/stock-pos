@@ -7,13 +7,14 @@ import { useCurrentUser } from '@/lib/hooks/use-users';
 import { useAdminPlans, useDeletePlan, useSavePlan, type PlanInput } from '@/lib/hooks/use-plans';
 import {
   FEATURES, PLAN_COLOR_KEYS, PLAN_COLORS, formatPlanPrice, limitLabel, planColorClass, type PlanConfig,
+  Feature,
 } from '@/lib/plans';
 
 const inputCls = `w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white
   focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent`;
 
 const EMPTY: PlanInput & { key: string } = {
-  key: '', name: '', description: '', price: 0, contactOnly: false,
+  key: '', name: '', description: '', price: 0, contactOnly: false, maxStores: null,
   maxProducts: null, maxUsers: null, features: ['sales', 'inventory'], color: 'gray',
   isPopular: false, isPublic: true, isActive: true, isDefault: false, sortOrder: 0, trialDays: 0,
 };
@@ -70,7 +71,7 @@ export default function PlansPage() {
                   <td className="px-4 py-3 whitespace-nowrap">{formatPlanPrice(p)}</td>
                   <td className="px-4 py-3">{limitLabel(p.maxProducts)}</td>
                   <td className="px-4 py-3">{limitLabel(p.maxUsers)}</td>
-                  <td className="px-4 py-3">{p.features.length} of {FEATURES.length}</td>
+                  <td className="px-4 py-3">{p.features.length} of {Object.keys(FEATURES)}</td>
                   <td className="px-4 py-3">{p.merchantCount ?? 0}</td>
                   <td className="px-4 py-3">
                     {!p.isActive ? 'Inactive' : p.isPublic ? 'Public' : 'Hidden'}
@@ -221,10 +222,10 @@ function PlanModal({ plan, onClose }: { plan: PlanConfig | null; onClose: () => 
           {/* Features */}
           <Field label="Features">
             <div className="grid grid-cols-2 gap-2">
-              {FEATURES.map(f => (
-                <label key={f.key} className="flex items-center gap-2 text-sm text-gray-700">
-                  <input type="checkbox" checked={form.features.includes(f.key)} onChange={() => toggleFeature(f.key)} />
-                  {f.label}
+              {Object.keys(FEATURES).map((f, label) => (
+                <label key={f} className="flex items-center gap-2 text-sm text-gray-700">
+                  <input type="checkbox" checked={form.features.includes(f as Feature)} onChange={() => toggleFeature(f)} />
+                  {label}
                 </label>
               ))}
             </div>

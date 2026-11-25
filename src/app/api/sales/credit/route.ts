@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/auth';
+import { requireFeature } from '@/lib/plan-guard';
 
 export async function GET(request: NextRequest) {
   try {
     const session = await getSession();
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     const { merchantId } = session;
+
+    await requireFeature(merchantId, 'customer_credit');
 
     const status = new URL(request.url).searchParams.get('status') ?? 'open'; // open | settled | all
 

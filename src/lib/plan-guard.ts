@@ -8,6 +8,85 @@ interface Session {
   isSuperAdmin?: boolean;
 }
 
+// src/lib/plan-guard.ts — server-side enforcement. Call from route handlers.
+import { prisma } from '@/lib/prisma';
+import { getPlan, planHasFeature, FeatureKey, LimitKey } from '@/lib/plans';
+
+
+export class PlanError extends Error {
+  constructor(public code: 'FEATURE_LOCKED' | 'LIMIT_REACHED', message: string,
+              public meta: Record<string, unknown> = {}) { super(message); }
+}
+
+/** The plan that actually applies right now. An expired paid plan falls back to the default plan. */
+export async function getEffectivePlan(merchantId: string) {
+  const m = await prisma.merchant.findUnique({
+    where: { id: merchantId },
+    select: { planExpiresAt: true, planConfig: true },
+  });
+  if (!m) throw new Error('Merchant not found');
+
+  if (m.planExpiresAt && m.planExpiresAt < new Date()) {
+    const fallback = await prisma.plan.findFirst({ where: { isDefault: true } });
+    if (fallback) return fallback;
+  }
+  return m.planConfig;
+}
+
+async function cheapestPlanWith(feature: FeatureKey) {
+  const plans = await prisma.plan.findMany({
+    where: { isActive: true, isPublic: true },
+    orderBy: { sortOrder: 'asc' },
+  });
+  return plans.find(p => planHasFeature(p, feature));
+}
+
+export async function requireFeature(merchantId: string, feature: FeatureKey) {
+  const plan = await getEffectivePlan(merchantId);
+  if (planHasFeature(plan, feature)) return;
+  const upgrade = await cheapestPlanWith(feature);
+  throw new PlanError('FEATURE_LOCKED',
+    `Not available on the ${plan.name} plan.` + (upgrade ? ` Upgrade to ${upgrade.name}.` : ''),
+    { feature, currentPlan: plan.key, requiredPlan: upgrade?.key });
+}
+
+/** Call BEFORE creating. `adding` = how many you're about to create (bulk imports). */
+export async function requireCapacity(merchantId: string, limit: LimitKey, adding = 1) {
+  const plan = await getEffectivePlan(merchantId);
+  const max = { products: plan.maxProducts, users: plan.maxUsers, stores: plan.maxStores }[limit];
+  if (max === null) return; // unlimited
+
+  const current =
+    limit === 'products' ? await prisma.product.count({ where: { merchantId } })
+    : limit === 'users'  ? await prisma.user.count({ where: { merchantId, isActive: true } })
+    :                      await prisma.store.count({ where: { merchantId, isActive: true } });
+
+  if (current + adding > max) {
+    throw new PlanError('LIMIT_REACHED',
+      `Your ${plan.name} plan allows ${max} ${limit}. Upgrade to add more.`,
+      { limit, max, current, currentPlan: plan.key });
+  }
+}
+
+/** In a route's catch block: `return planErrorResponse(e) ?? NextResponse.json({error:'Server error'},{status:500})` */
+export function planErrorResponse(e: unknown) {
+  if (e instanceof PlanError) {
+    return NextResponse.json({ error: e.message, code: e.code, ...e.meta }, { status: 402 });
+  }
+  return null;
+}
+
+/* Usage
+   await requireFeature(merchantId, 'customer_credit');   // /api/sales/credit, repay
+   await requireFeature(merchantId, 'reports');           // /api/reports/*
+   await requireFeature(merchantId, 'shifts');
+   await requireCapacity(merchantId, 'products');         // product create
+   await requireCapacity(merchantId, 'products', rows.length); // CSV import
+   await requireCapacity(merchantId, 'users');            // invite staff
+   await requireCapacity(merchantId, 'stores');           // create store
+*/
+
+
 /**
  * Call at the top of any API route that should be gated.
  * Returns a 402 response if the merchant is suspended, past trial, or missing the feature,
