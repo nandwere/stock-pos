@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getActor, getCurrentUser } from '@/lib/auth';
+import { getActor } from '@/lib/auth';
 
 export async function GET(request: NextRequest) {
   try {
@@ -184,9 +184,9 @@ export async function GET(request: NextRequest) {
 
     const duration = Date.now() - startTime;
 
-    console.info("[Dashboard] Response ready", {
-      durationMs: duration,
-    });
+    // console.info("[Dashboard] Response ready", {
+    //   durationMs: duration,
+    // });
 
     return NextResponse.json({
       todaySales: todayTotal,

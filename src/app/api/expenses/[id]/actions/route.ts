@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getActor, hasPermission } from '@/lib/auth';
+import { canActOnExpense } from '@/lib/expense-guard';
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const actor = await getActor();
@@ -14,6 +15,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     where: { id: (await params).id, merchantId: actor.merchantId },
   });
   if (!expense) return NextResponse.json({ error: 'Expense not found' }, { status: 404 });
+
+  const verdict = canActOnExpense(actor, action, expense);
+  if (!verdict.ok) return NextResponse.json({ error: verdict.error }, { status: verdict.status });
 
   switch (action) {
 

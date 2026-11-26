@@ -1,13 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getSession } from '@/lib/auth';
+import { getActor, getSession } from '@/lib/auth';
+import { bad } from '../route';
+import { canActOnExpense } from '@/lib/expense-guard';
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const actor = await getActor();
+  if (!actor) return bad('Unauthorized', 401);
+  if (!actor.can('expenses.create')) return bad('Forbidden', 403);
 
   const expense = await prisma.expense.findFirst({
-    where: { id: (await params).id, merchantId: session.merchantId },
+    where: { id: (await params).id, merchantId: actor.merchantId },
     include: {
       supplier: { select: { id: true, name: true, email: true, phone: true } },
       category: { select: { id: true, name: true, color: true } },
@@ -19,19 +22,26 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       },
     },
   });
-
   if (!expense) return NextResponse.json({ error: 'Expense not found' }, { status: 404 });
+
+  const verdict = canActOnExpense(actor, 'view', { userId: expense.userId, status: expense.status });
+  if (!verdict.ok) return NextResponse.json({ error: verdict.error }, { status: verdict.status });
+
   return NextResponse.json(expense);
 }
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const actor = await getActor();
+  if (!actor) return bad('Unauthorized', 401);
+  if (!actor.can('expenses.create')) return bad('Forbidden', 403);
 
   const expense = await prisma.expense.findFirst({
-    where: { id: (await params).id, merchantId: session.merchantId },
+    where: { id: (await params).id, merchantId: actor.merchantId },
   });
   if (!expense) return NextResponse.json({ error: 'Expense not found' }, { status: 404 });
+
+  const verdict = canActOnExpense(actor, 'edit', expense);
+  if (!verdict.ok) return NextResponse.json({ error: verdict.error }, { status: verdict.status });
 
   if (!['DRAFT', 'REJECTED'].includes(expense.status))
     return NextResponse.json({ error: 'Only DRAFT or REJECTED expenses can be edited' }, { status: 400 });

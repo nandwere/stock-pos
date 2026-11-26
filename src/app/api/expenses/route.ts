@@ -3,14 +3,15 @@ import { NextRequest, NextResponse } from 'next/server';
 import { ExpenseStatus, ExpenseType } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { getActor } from '@/lib/auth';
+import { canActOnExpense } from '@/lib/expense-guard';
 
 function generateExpenseNumber(): string {
-  const ts  = Date.now().toString(36).toUpperCase();
+  const ts = Date.now().toString(36).toUpperCase();
   const rnd = Math.random().toString(36).substring(2, 5).toUpperCase();
   return `EXP-${ts}-${rnd}`;
 }
 
-const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
+export const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
 const parseDate = (s: string | null) => { if (!s) return undefined; const d = new Date(s); return isNaN(d.getTime()) ? null : d; };
 
 export async function GET(request: NextRequest) {
@@ -22,16 +23,21 @@ export async function GET(request: NextRequest) {
     const canViewAll = actor.can('expenses.view');
     if (!canViewAll && !actor.can('expenses.create')) return bad('Forbidden', 403);
 
-    const url        = new URL(request.url);
-    const search     = url.searchParams.get('q')?.trim();
-    const status     = url.searchParams.get('status');
-    const type       = url.searchParams.get('type');
+    const verdict = canActOnExpense(actor, 'view', {
+      userId: '', status: '',
+    });
+    if (!verdict.ok) return NextResponse.json({ error: verdict.error }, { status: verdict.status });
+
+    const url = new URL(request.url);
+    const search = url.searchParams.get('q')?.trim();
+    const status = url.searchParams.get('status');
+    const type = url.searchParams.get('type');
     const supplierId = url.searchParams.get('supplierId');
     const categoryId = url.searchParams.get('categoryId');
-    const start      = parseDate(url.searchParams.get('startDate'));
-    const end        = parseDate(url.searchParams.get('endDate'));
-    const take       = Math.min(Math.max(Number(url.searchParams.get('take') ?? 20) || 20, 1), 100);
-    const skip       = Math.max(Number(url.searchParams.get('skip') ?? 0) || 0, 0);
+    const start = parseDate(url.searchParams.get('startDate'));
+    const end = parseDate(url.searchParams.get('endDate'));
+    const take = Math.min(Math.max(Number(url.searchParams.get('take') ?? 20) || 20, 1), 100);
+    const skip = Math.max(Number(url.searchParams.get('skip') ?? 0) || 0, 0);
 
     if (start === null || end === null) return bad('startDate and endDate must be valid dates');
     if (status && !(status in ExpenseStatus)) return bad('Invalid status');
@@ -40,8 +46,8 @@ export async function GET(request: NextRequest) {
     const where: any = {
       merchantId: actor.merchantId,
       ...(!canViewAll && { userId: actor.userId }),   // own expenses only
-      ...(status     && { status }),
-      ...(type       && { type }),
+      ...(status && { status }),
+      ...(type && { type }),
       ...(supplierId && { supplierId }),
       ...(categoryId && { categoryId }),
       ...((start || end) && {
@@ -50,7 +56,7 @@ export async function GET(request: NextRequest) {
       ...(search && {
         OR: [
           { expenseNumber: { contains: search, mode: 'insensitive' } },
-          { description:   { contains: search, mode: 'insensitive' } },
+          { description: { contains: search, mode: 'insensitive' } },
         ],
       }),
     };
@@ -63,8 +69,8 @@ export async function GET(request: NextRequest) {
         include: {
           supplier: { select: { id: true, name: true } },
           category: { select: { id: true, name: true, color: true } },
-          user:     { select: { id: true, name: true } },
-          _count:   { select: { items: true, approvals: true } },
+          user: { select: { id: true, name: true } },
+          _count: { select: { items: true, approvals: true } },
         },
       }),
       prisma.expense.count({ where }),
@@ -83,6 +89,11 @@ export async function POST(request: NextRequest) {
     const actor = await getActor();
     if (!actor) return bad('Unauthorized', 401);
     if (!actor.can('expenses.create')) return bad('Forbidden', 403);
+
+    const verdict = canActOnExpense(actor, 'submit', {
+      userId: '', status: '',
+    });
+    if (!verdict.ok) return NextResponse.json({ error: verdict.error }, { status: verdict.status });
 
     const body = await request.json();
     const {
@@ -119,39 +130,39 @@ export async function POST(request: NextRequest) {
 
     const expense = await prisma.expense.create({
       data: {
-        merchantId:   actor.merchantId,
-        userId:       actor.userId,
+        merchantId: actor.merchantId,
+        userId: actor.userId,
         expenseNumber: generateExpenseNumber(),
         description,
         type,
-        status:       'DRAFT',
+        status: 'DRAFT',
         amount,
         tax,
         total,
-        currency:     'KES',
-        expenseDate:  expenseDateParsed,
-        dueDate:      dueDateParsed ?? null,
-        supplierId:   supplierId || null,
-        categoryId:   categoryId || null,
+        currency: 'KES',
+        expenseDate: expenseDateParsed,
+        dueDate: dueDateParsed ?? null,
+        supplierId: supplierId || null,
+        categoryId: categoryId || null,
         paymentMethod: paymentMethod || null,
         paymentReference: paymentReference || null,
         notes,
-        isRecurring:  Boolean(isRecurring),
+        isRecurring: Boolean(isRecurring),
         recurringDay: recurringDay ? Number(recurringDay) : null,
         tags,
         items: items.length > 0 ? {
           create: items.map((item: any) => ({
             description: item.description,
-            quantity:    item.quantity,
-            unitPrice:   item.unitPrice,
-            subtotal:    Number(item.quantity) * Number(item.unitPrice),
+            quantity: item.quantity,
+            unitPrice: item.unitPrice,
+            subtotal: Number(item.quantity) * Number(item.unitPrice),
           })),
         } : undefined,
       },
       include: {
         supplier: { select: { id: true, name: true } },
         category: { select: { id: true, name: true, color: true } },
-        items:    true,
+        items: true,
       },
     });
 

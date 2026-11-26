@@ -1,5 +1,6 @@
 // src/lib/hooks/use-permissions.ts   (replaces the role-matrix hooks; catalog hooks stay)
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { fetchJson } from './fetch-json';
 
 export type CatalogPermission = {
   key: string; label: string; isSystem: boolean; adminOnly: boolean; defaultRoleKeys: string[];
@@ -12,6 +13,24 @@ export type RoleRow = {
 };
 export type RolesData = { catalog: CatalogGroup[]; grantable: string[]; maxLevel: number; roles: RoleRow[] };
 export type RoleDraft = { name: string; description: string; level: number; permissions: string[] };
+
+interface Me { userId: string; isAdmin: boolean; permissions: string[] }
+
+export function usePermissions() {
+  const { data, isLoading } = useQuery({
+    queryKey: ['me-permissions'],
+    queryFn: () => fetchJson<Me>('/api/me/permissions'),
+    staleTime: 60_000,
+  });
+  const set = new Set(data?.permissions ?? []);
+  return {
+    isLoading,
+    userId: data?.userId ?? null,
+    isAdmin: data?.isAdmin ?? false,
+    /** Admins can do everything; while loading, nothing is shown (fail closed). */
+    can: (key: string) => !!data && (data.isAdmin || set.has(key)),
+  };
+}
 
 async function json<T>(res: Response, fallback: string): Promise<T> {
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? fallback);

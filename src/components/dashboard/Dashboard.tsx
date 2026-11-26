@@ -60,7 +60,7 @@ export default function Dashboard() {
       </div>
 
       {/* Stats Grid — 6 cards now, 3 per row */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-3 gap-6">
         {/* Today's Sales */}
         <div className="bg-white p-6 rounded-lg shadow border border-gray-200">
           <div className="flex items-center justify-between mb-4">
