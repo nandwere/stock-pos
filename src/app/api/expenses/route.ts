@@ -2,7 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ExpenseStatus, ExpenseType } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
-import { getActor, hasPermission } from '@/lib/auth';
+import { getActor } from '@/lib/auth';
 
 function generateExpenseNumber(): string {
   const ts  = Date.now().toString(36).toUpperCase();
@@ -19,8 +19,8 @@ export async function GET(request: NextRequest) {
     if (!actor) return bad('Unauthorized', 401);
     // Two tiers: 'expenses.view' sees the whole business; anyone who can raise expenses ('expenses.create',
     // e.g. a cashier) sees only the ones they raised. Neither permission = no access.
-    const canViewAll = await hasPermission('expenses.view');
-    if (!canViewAll && !(await hasPermission('expenses.create'))) return bad('Forbidden', 403);
+    const canViewAll = actor.can('expenses.view');
+    if (!canViewAll && !actor.can('expenses.create')) return bad('Forbidden', 403);
 
     const url        = new URL(request.url);
     const search     = url.searchParams.get('q')?.trim();
@@ -82,7 +82,7 @@ export async function POST(request: NextRequest) {
   try {
     const actor = await getActor();
     if (!actor) return bad('Unauthorized', 401);
-    if (!(await hasPermission('expenses.create'))) return bad('Forbidden', 403);
+    if (!actor.can('expenses.create')) return bad('Forbidden', 403);
 
     const body = await request.json();
     const {

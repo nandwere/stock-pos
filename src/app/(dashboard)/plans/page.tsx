@@ -225,7 +225,7 @@ function PlanModal({ plan, onClose }: { plan: PlanConfig | null; onClose: () => 
               {Object.keys(FEATURES).map((f, label) => (
                 <label key={f} className="flex items-center gap-2 text-sm text-gray-700">
                   <input type="checkbox" checked={form.features.includes(f as Feature)} onChange={() => toggleFeature(f)} />
-                  {label}
+                  {f}
                 </label>
               ))}
             </div>

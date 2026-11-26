@@ -11,7 +11,7 @@ export interface LoyaltyCustomersData {
 }
 
 export const useLoyaltyProgram = () =>
-  useQuery({ queryKey: ['loyalty-program'], queryFn: () => fetchJson<LoyaltyProgramData>('/api/loyalty/program'), retry: false });
+  useQuery({ queryKey: ['loyalty-program'], queryFn: () => fetchJson<LoyaltyProgramData>('/api/loyalty'), retry: false });
 
 export function useSaveLoyaltyProgram() {
   const qc = useQueryClient();

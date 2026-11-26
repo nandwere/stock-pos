@@ -5,10 +5,19 @@ export class StoreAccessError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 
+async function isAdminInDb(userId: string) {
+  const u = await prisma.user.findUnique({
+    where: { id: userId }, select: { isSuperAdmin: true, role: { select: { isAdmin: true } } },
+  });
+  return Boolean(u?.isSuperAdmin || u?.role?.isAdmin);
+}
+
 export async function resolveStoreId(p: {
   merchantId: string; userId: string; isAdmin: boolean; requested?: string | null;
 }): Promise<string> {
-  const { merchantId, userId, isAdmin, requested } = p;
+  const { merchantId, userId, requested } = p;
+  // The caller's hint can be wrong (e.g. getCurrentUser() may not include the role), so confirm for non-admins.
+  const isAdmin = p.isAdmin || (await isAdminInDb(userId));
 
   if (requested) {
     const store = await prisma.store.findFirst({ where: { id: requested, merchantId, isActive: true }, select: { id: true } });

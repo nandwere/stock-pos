@@ -69,6 +69,13 @@ const navigationItems: NavItem[] = [
     permission: 'orders.view'
   },
   {
+    href: '/loyalty',
+    label: 'Loyalty',
+    icon: ShoppingBag,
+    group: 'main',
+    permission: 'loyalty.manage'
+  },
+  {
     href: '/expenses',
     label: 'Expenses',
     icon: ClipboardList,
@@ -165,6 +172,13 @@ const navigationItems: NavItem[] = [
     icon: CreditCard,
     group: 'payment',
     permission: 'plans.manage',
+  },
+    {
+    href: '/stores',
+    label: 'Stores',
+    icon: ShoppingBag,
+    group: 'management',
+    permission: 'stores.manage'
   },
   {
     href: '/seller-requests',
@@ -269,9 +283,9 @@ export function Sidebar({ user }: SidebarProps) {
   //    Declared after the load effect so it applies on top of the saved state.
   //    Not persisted: it's a navigation side effect, not a user choice.
   useEffect(() => {
-  if (!hydrated || !activeGroup) return;
-  setCollapsed((prev) => (prev[activeGroup] ? { ...prev, [activeGroup]: false } : prev));
-}, [activeGroup, hydrated]);
+    if (!hydrated || !activeGroup) return;
+    setCollapsed((prev) => (prev[activeGroup] ? { ...prev, [activeGroup]: false } : prev));
+  }, [activeGroup, hydrated]);
 
   const toggleGroup = (group: string) => {
     const next = { ...collapsed, [group]: !collapsed[group] };

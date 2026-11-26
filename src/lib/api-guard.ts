@@ -1,7 +1,7 @@
-// src/lib/api-guard.ts — the ONLY file you need to adapt to your auth. Every new route goes through it.
+// src/lib/api-guard.ts — every new route goes through this. Uses your getActor() / actor.can().
 import { NextResponse } from 'next/server';
-import { planErrorResponse } from '@/lib/plan-guard';
-import { getCurrentUser, getSession, hasPermission } from '@/lib/auth';   // ← ADAPT: your real helpers
+import { getActor } from '@/lib/auth';
+import { planErrorResponse } from '@/lib/plan-gate';
 
 export class HttpError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -10,20 +10,14 @@ export class HttpError extends Error {
 export interface Session { userId: string; merchantId: string; isAdmin: boolean }
 
 export async function requireSession(permission?: string): Promise<Session> {
-  const session = await getSession();
-  if (!session) throw new HttpError(401, 'Unauthorized');
-  const user = await getCurrentUser();
-  if (!user) throw new HttpError(401, 'Unauthorized');
-
-  // ADAPT isAdmin to however your user object marks admins (Role.isAdmin / User.isSuperAdmin).
-  const isAdmin = Boolean((user as any).isSuperAdmin || (user as any).role?.isAdmin);
-
-  if (permission && !isAdmin) {
-    // ADAPT: replace with your real check, e.g.  if (!(await hasPermission(user, permission))) throw ...
-    // Until you do, only admins pass permission-gated routes (safe default).
-    throw new HttpError(403, 'You do not have permission to do that.');
-  }
-  return { userId: user.id, merchantId: session.merchantId, isAdmin };
+  const actor = await getActor();
+  if (!actor) throw new HttpError(401, 'Unauthorized');
+  if (permission && !actor.can(permission)) throw new HttpError(403, 'You do not have permission to do that.');
+  return {
+    userId: actor.userId,
+    merchantId: actor.merchantId,
+    isAdmin: Boolean(actor.isSuperAdmin || actor.role?.isAdmin),
+  };
 }
 
 export function handleError(e: unknown) {
