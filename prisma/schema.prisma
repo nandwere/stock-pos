@@ -357,7 +357,10 @@ model StockCount {
   merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   product  Product  @relation(fields: [productId], references: [id])
   user     User     @relation(fields: [userId], references: [id])
-
+  storeId  String?
+  store    Store?  @relation(fields: [storeId], references: [id])
+  
+  @@index([merchantId, storeId])
   @@index([merchantId])
   @@index([merchantId, productId])
   @@index([merchantId, countDate])
@@ -981,6 +984,7 @@ model Store {
   shifts         Shift[]
   adjustments    StockAdjustment[]
   stockMovements StockMovement[]
+  stockCounts StockCount[]
 
   @@unique([merchantId, name])
   @@index([merchantId])

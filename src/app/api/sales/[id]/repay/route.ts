@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { Prisma, PaymentMethod } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { getCurrentUser, getSession } from '@/lib/auth';
+import { earnPoints, findOrCreateCustomer, getActiveProgram } from '@/lib/loyalty';
 
 type Ctx = { params: Promise<{ id: string }> }; // Next 14: { params: { id: string } }, no await
 
@@ -83,7 +84,24 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
           select: { id: true, total: true, amountPaid: true, settledAt: true },
         });
 
-        return { payment, sale: updated, balance: newBalance };
+        // ── Loyalty: a credit sale earns its points only once it is fully paid ──
+        let loyalty: { earned: number; balance: number } | null = null;
+        if (newBalance.lte(0) && (await getActiveProgram(tx, merchantId))) {
+          let customerId = sale.customerId;
+          if (!customerId && sale.customerPhone) {
+            // Older credit sales (before customers existed) are linked now, by phone.
+            const c = await findOrCreateCustomer(tx, merchantId, sale.customerName?.trim() || sale.customerPhone, sale.customerPhone);
+            customerId = c.id;
+            await tx.sale.update({ where: { id }, data: { customerId } });
+          }
+          if (customerId) {
+            // earnPoints is idempotent per sale, so a retry can never award twice.
+            const t = await earnPoints(tx, { merchantId, customerId, saleId: id, userId: user.id, amount: Number(sale.total) });
+            if (t) loyalty = { earned: t.points, balance: t.balanceAfter };
+          }
+        }
+
+        return { payment, sale: updated, balance: newBalance, loyalty };
       },
       { maxWait: 10000, timeout: 15000 }
     );
@@ -92,6 +110,7 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
       payment: { ...result.payment, amount: Number(result.payment.amount), balanceAfter: Number(result.payment.balanceAfter) },
       sale: { id: result.sale.id, total: Number(result.sale.total), amountPaid: Number(result.sale.amountPaid), settledAt: result.sale.settledAt },
       balance: Number(result.balance),
+      loyalty: result.loyalty,
     });
   } catch (error: any) {
     if (error instanceof RepayError) {

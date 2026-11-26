@@ -37,6 +37,20 @@ async function main() {
       });
     }
   }
+  const stores = await prisma.permissionGroup.upsert({
+    where: { key: 'stores' }, update: {}, create: { key: 'stores', label: 'Stores', sortOrder: 90, isSystem: true },
+  });
+  const loyalty = await prisma.permissionGroup.upsert({
+    where: { key: 'loyalty' }, update: {}, create: { key: 'loyalty', label: 'Loyalty', sortOrder: 91, isSystem: true },
+  });
+  await prisma.permission.upsert({
+    where: { key: 'stores.manage' }, update: {},
+    create: { key: 'stores.manage', label: 'Create and edit stores', groupId: stores.id, isSystem: true, adminOnly: true },
+  });
+  await prisma.permission.upsert({
+    where: { key: 'loyalty.manage' }, update: {},
+    create: { key: 'loyalty.manage', label: 'Manage loyalty program and points', groupId: loyalty.id, isSystem: true, defaultRoleKeys: ['manager'] },
+  });
   console.log('permissions:', await prisma.permission.count());
 }
 main().finally(() => prisma.$disconnect());

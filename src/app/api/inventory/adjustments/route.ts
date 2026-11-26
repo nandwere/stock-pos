@@ -3,10 +3,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import { guardFeature } from '@/lib/plan-guard';
 import { getCurrentUser, getSession } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { applyStockChange, InsufficientStockError } from '@/lib/stock-history';
+import { resolveStoreId, StoreAccessError, isAdminUser } from '@/lib/store-access';
 import { z } from 'zod';
 
 const createAdjustmentSchema = z.object({
     productId: z.string().min(1, 'Product ID is required'),
+    storeId: z.string().optional(),   // NEW: omitted = main store
     type: z.enum([
         'ADJUSTMENT_ADD',
         'ADJUSTMENT_REMOVE',
@@ -19,6 +22,8 @@ const createAdjustmentSchema = z.object({
     notes: z.string().optional(),
 });
 
+class ProductNotFoundError extends Error {}
+
 export async function POST(request: NextRequest) {
     try {
         const session = await getSession();
@@ -26,14 +31,11 @@ export async function POST(request: NextRequest) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
         const { merchantId } = session;
-    { const blocked = await guardFeature(session, 'stock_adjustments'); if (blocked) return blocked; }
+        { const blocked = await guardFeature(session, 'stock_adjustments'); if (blocked) return blocked; }
 
         const user = await getCurrentUser();
         if (!user) {
-            return NextResponse.json(
-                { error: 'Unauthorized' },
-                { status: 401 }
-            );
+            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
         // Parse and validate request body
@@ -41,10 +43,7 @@ export async function POST(request: NextRequest) {
         try {
             body = await request.json();
         } catch (error) {
-            return NextResponse.json(
-                { error: 'Invalid JSON body' },
-                { status: 400 }
-            );
+            return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
         }
 
         const validationResult = createAdjustmentSchema.safeParse(body);
@@ -53,73 +52,40 @@ export async function POST(request: NextRequest) {
                 field: err.path.join('.'),
                 message: err.message
             }));
-            return NextResponse.json(
-                { error: 'Validation failed', details: errors },
-                { status: 400 }
-            );
+            return NextResponse.json({ error: 'Validation failed', details: errors }, { status: 400 });
         }
 
         const { productId, type, quantity, reason, notes } = validationResult.data;
         const userId = user.id;
+        const storeId = await resolveStoreId({ merchantId, userId, isAdmin: isAdminUser(user), requested: validationResult.data.storeId });
 
-        // Start a transaction
+        const isRemoval = ['ADJUSTMENT_REMOVE', 'DAMAGE', 'THEFT', 'EXPIRY'].includes(type);
+
         const result = await prisma.$transaction(async (tx) => {
-            // 1. Get current product
-            const product = await tx.product.findUnique({
+            const product = await tx.product.findFirst({
                 where: { id: productId, merchantId },
-                select: { id: true, currentStock: true, name: true }
+                select: { id: true },
             });
+            if (!product) throw new ProductNotFoundError();
 
-            if (!product) {
-                throw new Error('Product not found');
-            }
-
-            // 2. Validate removal quantity
-            const isRemoval = [
-                'ADJUSTMENT_REMOVE',
-                'DAMAGE',
-                'THEFT',
-                'EXPIRY'
-            ].includes(type);
-
-            if (isRemoval && Number(quantity) > Number(product.currentStock)) {
-                throw new Error(
-                    `Cannot remove ${quantity} units. Current stock: ${product.currentStock}`
-                );
-            }
-
-            // 3. Calculate new stock
-            const stockChange = isRemoval ? -quantity : quantity;
-            const newStock = Number(product.currentStock) + stockChange;
-
-            // 4. Create stock adjustment record
             const adjustment = await tx.stockAdjustment.create({
-                data: {
-                    merchantId,
-                    productId,
-                    userId,
-                    type,
-                    quantity,
-                    reason,
-                    notes,
-                },
+                data: { merchantId, storeId, productId, userId, type, quantity, reason, notes },
                 include: {
-                    product: {
-                        select: { id: true, name: true, sku: true }
-                    },
-                    user: {
-                        select: { id: true, name: true, email: true }
-                    }
+                    product: { select: { id: true, name: true, sku: true } },
+                    user: { select: { id: true, name: true, email: true } },
+                    store: { select: { id: true, name: true } },
                 }
             });
 
-            // 5. Update product stock
-            await tx.product.update({
-                where: { id: productId, merchantId },
-                data: {
-                    currentStock: newStock,
-                    updatedAt: new Date(),
-                }
+            // Goes through the one stock mutator: updates the store's quantity AND the merchant total,
+            // guards against going below zero, and writes the ledger row (this route used to skip that).
+            await applyStockChange(tx, {
+                merchantId, storeId, productId, userId,
+                type,                                   // same names exist in StockMovementType
+                change: isRemoval ? -quantity : quantity,
+                referenceType: 'ADJUSTMENT',
+                referenceId: adjustment.id,
+                note: reason,
             });
 
             return adjustment;
@@ -135,28 +101,20 @@ export async function POST(request: NextRequest) {
         }, { status: 201 });
 
     } catch (error) {
-        console.error('Error creating stock adjustment:', error);
-
-        if (error instanceof Error) {
-            if (error.message.includes('Cannot remove')) {
-                return NextResponse.json(
-                    { error: error.message },
-                    { status: 400 }
-                );
-            }
-
-            if (error.message.includes('Product not found')) {
-                return NextResponse.json(
-                    { error: 'Product not found' },
-                    { status: 404 }
-                );
-            }
+        if (error instanceof StoreAccessError) {
+            return NextResponse.json({ error: error.message }, { status: error.status });
         }
-
-        return NextResponse.json(
-            { error: 'Failed to create stock adjustment' },
-            { status: 500 }
-        );
+        if (error instanceof InsufficientStockError) {
+            return NextResponse.json(
+                { error: `Cannot remove ${error.requested} units. Current stock in this store: ${error.available}` },
+                { status: 400 }
+            );
+        }
+        if (error instanceof ProductNotFoundError) {
+            return NextResponse.json({ error: 'Product not found' }, { status: 404 });
+        }
+        console.error('Error creating stock adjustment:', error);
+        return NextResponse.json({ error: 'Failed to create stock adjustment' }, { status: 500 });
     }
 }
 
@@ -168,10 +126,11 @@ export async function GET(request: NextRequest) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
         const { merchantId } = session;
-    { const blocked = await guardFeature(session, 'stock_adjustments'); if (blocked) return blocked; }
+        { const blocked = await guardFeature(session, 'stock_adjustments'); if (blocked) return blocked; }
 
         const { searchParams } = new URL(request.url);
         const productId = searchParams.get('productId');
+        const storeId = searchParams.get('storeId');
         const type = searchParams.get('type');
         const startDate = searchParams.get('startDate');
         const endDate = searchParams.get('endDate');
@@ -179,49 +138,24 @@ export async function GET(request: NextRequest) {
         const limit = parseInt(searchParams.get('limit') || '50');
         const skip = (page - 1) * limit;
 
-        // Build where clause
-        const where: any = {
-            merchantId,
-        };
-
-        if (productId) {
-            where.productId = productId;
-        }
-
-        if (type) {
-            where.type = type;
-        }
+        const where: any = { merchantId };
+        if (productId) where.productId = productId;
+        if (storeId) where.storeId = storeId;
+        if (type) where.type = type;
 
         if (startDate || endDate) {
             where.createdAt = {};
-            if (startDate) {
-                where.createdAt.gte = new Date(startDate);
-            }
-            if (endDate) {
-                where.createdAt.lte = new Date(endDate);
-            }
+            if (startDate) where.createdAt.gte = new Date(startDate);
+            if (endDate) where.createdAt.lte = new Date(endDate);
         }
 
-        // Fetch adjustments with pagination
         const [adjustments, total] = await Promise.all([
             prisma.stockAdjustment.findMany({
                 where,
                 include: {
-                    product: {
-                        select: {
-                            id: true,
-                            name: true,
-                            sku: true,
-                            unit: true,
-                        }
-                    },
-                    user: {
-                        select: {
-                            id: true,
-                            name: true,
-                            email: true,
-                        }
-                    }
+                    product: { select: { id: true, name: true, sku: true, unit: true } },
+                    user: { select: { id: true, name: true, email: true } },
+                    store: { select: { id: true, name: true } },
                 },
                 orderBy: { createdAt: 'desc' },
                 skip,
@@ -233,19 +167,11 @@ export async function GET(request: NextRequest) {
         return NextResponse.json({
             success: true,
             data: adjustments,
-            meta: {
-                total,
-                page,
-                limit,
-                totalPages: Math.ceil(total / limit),
-            }
+            meta: { total, page, limit, totalPages: Math.ceil(total / limit) }
         });
 
     } catch (error) {
         console.error('Error fetching adjustments:', error);
-        return NextResponse.json(
-            { error: 'Failed to fetch adjustments' },
-            { status: 500 }
-        );
+        return NextResponse.json({ error: 'Failed to fetch adjustments' }, { status: 500 });
     }
 }

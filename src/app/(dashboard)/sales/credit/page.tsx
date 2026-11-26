@@ -1,6 +1,6 @@
 // app/sales/credit/page.tsx
 'use client';
-
+import Link from 'next/link';
 import { formatCurrency } from '@/lib/utils';
 import { useEffect, useState } from 'react';
 
@@ -40,22 +40,53 @@ export default function CreditSalesPage() {
   const [repayTarget, setRepayTarget] = useState<CreditSale | null>(null);
   const [status, setStatus] = useState<'open' | 'settled'>('open');
   const [savedPayment, setSavedPayment] = useState<{ saleId: string; paymentId: string } | null>(null);
+  const [error, setError] = useState<{ message: string; locked: boolean } | null>(null);
 
 
   const load = async () => {
     setLoading(true);
-    const res = await fetch(`/api/sales/credit?status=${status}`);
-    const data = await res.json();
-    setSales(data.sales);
-    setSummary(data.summary);
-    setLoading(false);
+    setError(null);
+    try {
+      const res = await fetch(`/api/sales/credit?status=${status}`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError({
+          message: data.error ?? 'Failed to load credit sales',
+          locked: data.code === 'FEATURE_LOCKED',
+        });
+        setSales([]);
+        return;
+      }
+      setSales(data.sales ?? []);
+      setSummary(data.summary ?? { count: 0, totalOutstanding: 0, overdueCount: 0 });
+    } catch {
+      setError({ message: 'Network error. Please try again.', locked: false });
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => { load(); }, [status]);
 
-
-
   if (loading) return <div className="p-4 sm:p-6 text-gray-500">Loading…</div>;
+
+  if (error) {
+    return (
+      <div className="p-6 max-w-xl mx-auto text-center space-y-3 text-gray-900">
+        <h1 className="text-xl sm:text-2xl font-bold">Credit Sales</h1>
+        <p className="text-gray-500">{error.message}</p>
+        {error.locked ? (
+          <Link href="/upgrade" className="inline-block px-5 py-2.5 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700">
+            View plans
+          </Link>
+        ) : (
+          <button onClick={load} className="px-5 py-2.5 border rounded-lg text-sm font-semibold hover:bg-gray-50">
+            Try again
+          </button>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="p-4 sm:p-6 max-w-4xl mx-auto text-gray-900">
@@ -258,7 +289,7 @@ function RepayModal({ sale, onClose, onComplete }: { sale: CreditSale; onClose: 
         const data = await res.json();
         throw new Error(data.error ?? 'Failed to record payment');
       }
-      await onComplete((await res.json()).id);
+      await onComplete((await res.json()).payment.id);
     } catch (e: any) {
       setError(e.message);
       setSubmitting(false);

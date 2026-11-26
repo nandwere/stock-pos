@@ -22,6 +22,7 @@ async function main() {
     await prisma.sale.updateMany({ where, data: { storeId: store.id } });
     await prisma.shift.updateMany({ where, data: { storeId: store.id } });
     await prisma.stockAdjustment.updateMany({ where, data: { storeId: store.id } });
+    await prisma.stockCount.updateMany({ where, data: { storeId: store.id } });
     await prisma.stockMovement.updateMany({ where, data: { storeId: store.id } });
 
     // 3. stock per store from the current global figure

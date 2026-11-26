@@ -1,10 +1,12 @@
 // src/app/api/inventory/route.ts
 import { NextRequest, NextResponse } from 'next/server';
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { getSession, hasPermission, getCurrentUser } from '@/lib/auth';
 import { recordPriceChange } from '@/lib/stock-history';
 import { guardLimit } from '@/lib/plan-guard';
 import { parseImageUrl } from '@/lib/image-url';
+import { resolveStoreId, StoreAccessError, isAdminUser } from '@/lib/store-access';
 
 export async function GET(request: NextRequest) {
   try {
@@ -20,6 +22,16 @@ export async function GET(request: NextRequest) {
     const take = Number(url.searchParams.get('take') ?? 100);
     const skip = Number(url.searchParams.get('skip') ?? 0);
 
+    // NEW: with ?storeId= every product's `currentStock` is THAT store's quantity (what the POS needs);
+    // `totalStock` carries the merchant-wide figure. Without it, behaviour is unchanged (merchant-wide totals).
+    let storeId: string | null = null;
+    const requestedStore = url.searchParams.get('storeId');
+    if (requestedStore) {
+      const user = await getCurrentUser();
+      if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      storeId = await resolveStoreId({ merchantId, userId: user.id, isAdmin: isAdminUser(user), requested: requestedStore });
+    }
+
     const where: any = {
       merchantId, isActive: true
     };
@@ -31,8 +43,15 @@ export async function GET(request: NextRequest) {
       ];
     }
     if (category) where.category = category;
-    if (stock === 'low') where.currentStock = { lte: Number(url.searchParams.get('reorder') ?? 0) };
-    if (stock === 'out') where.currentStock = { equals: 0 };
+
+    const reorder = Number(url.searchParams.get('reorder') ?? 0);
+    if (storeId) {
+      if (stock === 'low') where.storeStocks = { some: { storeId, quantity: { lte: reorder } } };
+      if (stock === 'out') where.storeStocks = { some: { storeId, quantity: { equals: 0 } } };
+    } else {
+      if (stock === 'low') where.currentStock = { lte: reorder };
+      if (stock === 'out') where.currentStock = { equals: 0 };
+    }
 
     const [data, total] = await Promise.all([
       prisma.product.findMany({
@@ -41,14 +60,26 @@ export async function GET(request: NextRequest) {
         take,
         skip,
         include: {
-          // Assuming you have a Category model relation
-          category: true, // This will include the full category object
+          category: true,
+          ...(storeId ? { storeStocks: { where: { storeId }, select: { quantity: true } } } : {}),
         },
-      },),
+      }),
       prisma.product.count({ where }),
     ]);
-    return NextResponse.json({ data: data || [], meta: { total } });
+
+    const rows = storeId
+      ? (data as any[]).map(({ storeStocks, ...p }) => ({
+          ...p,
+          totalStock: p.currentStock,
+          currentStock: storeStocks?.[0]?.quantity ?? 0,
+        }))
+      : data;
+
+    return NextResponse.json({ data: rows || [], meta: { total } });
   } catch (error) {
+    if (error instanceof StoreAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error('Inventory GET error:', error);
     return NextResponse.json({ error: 'Failed to fetch inventory' }, { status: 500 });
   }
@@ -111,12 +142,17 @@ export async function POST(request: NextRequest) {
     if (limitBlock) return limitBlock;
 
     const user = await getCurrentUser();
+    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+    // NEW: opening stock lands in one store (body.storeId, else the main store); every other store starts at 0.
+    const initialStoreId = await resolveStoreId({ merchantId, userId: user.id, isAdmin: isAdminUser(user), requested: body.storeId });
+    const initialQty = new Prisma.Decimal(isServiceItem ? 0 : currentStock ?? 0);
 
     const product = await prisma.$transaction(async (tx: any) => {
       const created = await tx.product.create({
         data: {
           name, description, sku, costPrice, sellingPrice,
-          currentStock: isServiceItem ? 0 : currentStock,
+          currentStock: isServiceItem ? 0 : currentStock,   // merchant-wide total (== sum of store rows)
           reorderLevel: isServiceItem ? 0 : reorderLevel,
           unit, isActive, showOnStorefront, isService: isServiceItem,
           ...(imageUrl ? { imageUrl } : {}),
@@ -130,18 +166,28 @@ export async function POST(request: NextRequest) {
         },
       });
 
+      if (!isServiceItem) {
+        const stores = await tx.store.findMany({ where: { merchantId, isActive: true }, select: { id: true } });
+        await tx.storeStock.createMany({
+          data: stores.map((s: { id: string }) => ({
+            storeId: s.id, productId: created.id, quantity: s.id === initialStoreId ? initialQty : 0,
+          })),
+        });
+      }
+
       // Opening balance (the product was created with this stock, so we write
       // the ledger row directly instead of going through applyStockChange)
-      if (!isServiceItem && Number(currentStock) > 0) {
+      if (!isServiceItem && initialQty.gt(0)) {
         await tx.stockMovement.create({
           data: {
             merchantId,
+            storeId: initialStoreId,
             productId: created.id,
-            userId: user?.id ?? null,
+            userId: user.id,
             type: 'OPENING',
-            quantityChange: currentStock,
+            quantityChange: initialQty,
             stockBefore: 0,
-            stockAfter: currentStock,
+            stockAfter: initialQty,
             note: 'Initial stock on product creation',
           },
         });
@@ -150,7 +196,7 @@ export async function POST(request: NextRequest) {
       await recordPriceChange(tx, {
         merchantId,
         productId: created.id,
-        userId: user?.id,
+        userId: user.id,
         before: null,
         after: { costPrice, sellingPrice },
         reason: 'Initial price',
@@ -160,11 +206,14 @@ export async function POST(request: NextRequest) {
     });
     return NextResponse.json(product, { status: 201 });
   } catch (error: any) {
+    if (error instanceof StoreAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     // SKU collision is unique per merchant — surface it clearly
     if (error.code === 'P2002') {
       return NextResponse.json({ error: 'A product with this SKU already exists' }, { status: 409 });
     }
-    console.error('POST /api/users', error);
+    console.error('POST /api/inventory', error);
     return NextResponse.json({ error: 'Failed to create product' }, { status: 500 });
   }
 }

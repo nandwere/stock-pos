@@ -24,13 +24,14 @@ import { useProducts } from '@/lib/hooks/use-products';
 import { useCreateSale } from '@/lib/hooks/use-sales';
 import { formatCurrency } from '@/lib/stock-calculations';
 import { Product } from '@/types';
+import { StoreSwitcher, useResolvedStore } from '../StoreSwitcher';
 
 export function POSInterface() {
   const [showCart, setShowCart] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [completedSale, setCompletedSale] = useState<{ id: string; saleNumber: string; total: number } | null>(null);
-
+  const { storeId } = useResolvedStore();
   // Zustand store
   const cart = usePOSStore(state => state.cart);
   const addToCart = usePOSStore(state => state.addToCart);
@@ -50,6 +51,7 @@ export function POSInterface() {
   // React Query
   const { data: products = [], isLoading, error } = useProducts({
     q: searchQuery.trim() || undefined,
+    storeId: storeId ?? undefined,
   }) as { data: Product[]; isLoading: boolean; error: any };
 
   const createSale = useCreateSale();
@@ -111,6 +113,7 @@ export function POSInterface() {
           unitPrice: Number(item.unitPrice),
         })),
         ...paymentData,
+        storeId: storeId ?? undefined,
         paymentMethod: paymentData.paymentMethod,
         customerName: paymentData.customerName,
         discount: totals.discount,
@@ -128,6 +131,9 @@ export function POSInterface() {
       alert('Failed to complete sale. Please try again.');
     }
   };
+
+  if (isLoading || !storeId) return <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 text-blue-600 animate-spin" /></div>;
+
 
   return (
     <div className="flex flex-col md:flex-row min-h-screen bg-gray-100">
@@ -172,6 +178,11 @@ export function POSInterface() {
                 </span>
               )}
             </button>
+
+            <StoreSwitcher
+              confirmSwitch={() => cart.length === 0 || confirm('Switching store clears the cart. Continue?')}
+              onSwitched={clearCart}
+            />
           </div>
           {/* 👇 Live result count feedback */}
           {searchQuery.trim() && (

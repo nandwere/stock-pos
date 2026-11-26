@@ -5,6 +5,11 @@ import { generateSaleNumber } from '@/lib/stock-calculations';
 import { getCurrentUser, getSession } from '@/lib/auth';
 import { PaymentMethod } from '@prisma/client';
 import { applyStockChange, InsufficientStockError } from '@/lib/stock-history';
+import { resolveStoreId, StoreAccessError, isAdminUser } from '@/lib/store-access';
+import {
+  earnPoints, redeemPoints, findOrCreateCustomer, getActiveProgram, quoteRedemption, normalizePhone, LoyaltyError,
+} from '@/lib/loyalty';
+import { planErrorResponse,requireFeature } from '@/lib/plan-gate';
 
 const round3 = (n: number) => Math.round(n * 1000) / 1000;
 
@@ -25,7 +30,8 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { items, paymentMethod, customerName, customerPhone, dueDate, amountPaid, notes, draftId, depositMethod } = body;
+    const { items, paymentMethod, customerName, customerPhone, dueDate, amountPaid, notes, draftId, depositMethod, storeId } = body;
+    const redeemRequested = Number(body.redeemPoints ?? 0);
 
     if (!Array.isArray(items) || items.length === 0) {
       return NextResponse.json({ error: 'At least one item is required' }, { status: 400 });
@@ -33,8 +39,19 @@ export async function POST(request: NextRequest) {
     if (!Object.values(PaymentMethod).includes(paymentMethod)) {
       return NextResponse.json({ error: `Invalid payment method: ${paymentMethod}` }, { status: 400 });
     }
+    if (paymentMethod === PaymentMethod.CREDIT) {
+      try { await requireFeature(merchantId, 'customer_credit'); }
+      catch (e) { const r = planErrorResponse(e); if (r) return r; throw e; }
+    }
     if (depositMethod != null && !['CASH', 'CARD', 'MOBILE_MONEY'].includes(depositMethod)) {
       return NextResponse.json({ error: 'Invalid depositMethod' }, { status: 400 });
+    }
+    if (!Number.isInteger(redeemRequested) || redeemRequested < 0) {
+      return NextResponse.json({ error: 'redeemPoints must be a whole number' }, { status: 400 });
+    }
+    // Optional for non-credit sales (used for loyalty), still validated when present.
+    if (customerPhone && !isValidPhone(customerPhone)) {
+      return NextResponse.json({ error: 'customerPhone is not a valid phone number' }, { status: 400 });
     }
     for (const item of items) {
       if (!item.productId || typeof item.quantity !== 'number' || item.quantity <= 0) {
@@ -75,6 +92,9 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // ── Which store is this sale for? ───────────────────────────────────
+    const resolvedStoreId = await resolveStoreId({ merchantId, userId: user.id, isAdmin: isAdminUser(user), requested: storeId });
+
     const products = await prisma.product.findMany({
       where: { id: { in: items.map((i: any) => i.productId) }, merchantId },
       select: { id: true, name: true, costPrice: true, isService: true },
@@ -104,8 +124,39 @@ export async function POST(request: NextRequest) {
       };
     });
 
-    const saleSubtotal = round3(lineItems.reduce((sum, li) => sum + li._gross, 0));
-    const saleDiscount = round3(lineItems.reduce((sum, li) => sum + li.discount, 0));
+    const saleSubtotal = round3(lineItems.reduce((sum: number, li: any) => sum + li._gross, 0));
+    const preLoyaltyTotal = round3(saleSubtotal - lineItems.reduce((sum: number, li: any) => sum + li.discount, 0));
+
+    // ── Loyalty redemption (quoted here, applied atomically inside the transaction) ──
+    const phoneNorm = customerPhone ? normalizePhone(customerPhone) : null;
+    let loyaltyDiscount = 0;
+    if (redeemRequested > 0) {
+      const program = await getActiveProgram(prisma, merchantId);
+      if (!program) return NextResponse.json({ error: 'Loyalty points are not available.' }, { status: 400 });
+      if (!phoneNorm) return NextResponse.json({ error: 'Enter the customer phone number to redeem points.' }, { status: 400 });
+      const existing = await prisma.customer.findUnique({
+        where: { merchantId_phone: { merchantId, phone: phoneNorm } }, select: { loyaltyPoints: true },
+      });
+      if (!existing) return NextResponse.json({ error: 'This customer has no points yet.' }, { status: 400 });
+      loyaltyDiscount = round3(quoteRedemption(program, existing.loyaltyPoints, redeemRequested, preLoyaltyTotal));
+    }
+
+    // Spread the loyalty discount across the lines in proportion to their value, so SaleItem rows still sum
+    // to the sale total and every existing report (revenue, profit, per-product) stays correct.
+    if (loyaltyDiscount > 0) {
+      const netSum = lineItems.reduce((a: number, li: any) => a + li.subtotal, 0);
+      let allocated = 0;
+      lineItems.forEach((li: any, i: number) => {
+        const share = i === lineItems.length - 1
+          ? round3(loyaltyDiscount - allocated)
+          : round3((loyaltyDiscount * li.subtotal) / netSum);
+        allocated = round3(allocated + share);
+        li.discount = round3(li.discount + share);
+        li.subtotal = round3(li.subtotal - share);
+      });
+    }
+
+    const saleDiscount = round3(lineItems.reduce((sum: number, li: any) => sum + li.discount, 0));
     const saleTotal = round3(saleSubtotal - saleDiscount);
 
     // Cash/mobile money: must cover the total (enforced by the modal already,
@@ -132,14 +183,27 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'amountPaid cannot exceed the total' }, { status: 400 });
     }
 
-    const sale = await prisma.$transaction(async (tx) => {
+    const isCredit = paymentMethod === PaymentMethod.CREDIT;
+
+    const { sale, loyalty } = await prisma.$transaction(async (tx) => {
+      const program = await getActiveProgram(tx, merchantId);
+
+      // A Customer record exists for credit sales (so debts attach to a person) and when loyalty is on.
+      const customer =
+        phoneNorm && (isCredit || program)
+          ? await findOrCreateCustomer(tx, merchantId, customerName?.trim() || phoneNorm, customerPhone)
+          : null;
+      if (redeemRequested > 0 && !customer) throw new LoyaltyError('Customer not found for redemption.');
+
       const newSale = await tx.sale.create({
         data: {
           saleNumber: generateSaleNumber(),
           merchantId,
+          storeId: resolvedStoreId,
+          customerId: customer?.id,
           userId: user.id,
           customerName,
-          customerPhone: paymentMethod === PaymentMethod.CREDIT ? customerPhone.trim() : undefined,
+          customerPhone: customerPhone ? customerPhone.trim() : undefined,
           dueDate: parsedDueDate,
           notes,
           paymentMethod,
@@ -148,11 +212,11 @@ export async function POST(request: NextRequest) {
           total: saleTotal,
           amountPaid: resolvedAmountPaid,
           items: {
-            create: lineItems.map(({ _gross, ...li }) => li),
+            create: lineItems.map(({ _gross, ...li }: any) => li),
           },
           change,
           settledAt:
-            paymentMethod === PaymentMethod.CREDIT && resolvedAmountPaid >= saleTotal ? new Date() : null,
+            isCredit && resolvedAmountPaid >= saleTotal ? new Date() : null,
         },
         include: { items: true },
       });
@@ -162,6 +226,7 @@ export async function POST(request: NextRequest) {
         if (product.isService) continue;
         await applyStockChange(tx, {
           merchantId,
+          storeId: resolvedStoreId,
           productId: item.productId,
           userId: user.id,
           type: 'SALE',
@@ -176,7 +241,6 @@ export async function POST(request: NextRequest) {
       }
 
       if (resolvedAmountPaid > 0) {
-        const isCredit = paymentMethod === PaymentMethod.CREDIT;
         await tx.salePayment.create({
           data: {
             merchantId,
@@ -190,17 +254,41 @@ export async function POST(request: NextRequest) {
         });
       }
 
-      return newSale;
+      // ── Loyalty: redeem first, then earn on what the customer actually paid ──
+      let loyalty: { earned: number; redeemed: number; balance: number } | null = null;
+      if (customer && program) {
+        const base = { merchantId, customerId: customer.id, saleId: newSale.id, userId: user.id };
+        let redeemed = 0, earned = 0;
+        if (redeemRequested > 0) {
+          await redeemPoints(tx, { ...base, points: redeemRequested });   // throws if the balance changed meanwhile
+          redeemed = redeemRequested;
+        }
+        // Credit sales with an unpaid balance earn later, when the repay route settles them.
+        if (resolvedAmountPaid >= saleTotal) {
+          const t = await earnPoints(tx, { ...base, amount: saleTotal });
+          earned = t?.points ?? 0;
+        }
+        const fresh = await tx.customer.findUniqueOrThrow({ where: { id: customer.id }, select: { loyaltyPoints: true } });
+        loyalty = { earned, redeemed, balance: fresh.loyaltyPoints };
+      }
+
+      return { sale: newSale, loyalty };
     }, {
       maxWait: 10000,
       timeout: 30000,
     });
 
-    return NextResponse.json(sale, { status: 201 });
+    return NextResponse.json({ ...sale, loyalty }, { status: 201 });
 
   } catch (error: any) {
     if (error instanceof InsufficientStockError) {
       return NextResponse.json({ error: error.message }, { status: 400 });
+    }
+    if (error instanceof LoyaltyError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
+    if (error instanceof StoreAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
     }
 
     console.error('Sale creation error details:', {
@@ -233,8 +321,10 @@ export async function GET(request: NextRequest) {
     const startDate = url.searchParams.get('startDate');
     const endDate = url.searchParams.get('endDate');
     const productId = url.searchParams.get('productId');
+    const storeId = url.searchParams.get('storeId');   // NEW: optional per-store filter
 
     const where: any = { merchantId };
+    if (storeId) where.storeId = storeId;
     if (q) {
       where.OR = [
         { saleNumber: { contains: q, mode: 'insensitive' } },
@@ -263,6 +353,7 @@ export async function GET(request: NextRequest) {
     // was written inline inside the array.
     const productSaleWhere: any = {
       merchantId,
+      ...(storeId ? { storeId } : {}),
       ...(startDate || endDate ? { createdAt: where.createdAt } : {}),
       ...(paymentMethod ? { paymentMethod } : {}),
       ...(q ? { OR: where.OR } : {}),

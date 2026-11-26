@@ -4,9 +4,13 @@ import { useInventoryStore } from '@/lib/stores/inventory-store';
 import { Product } from '@/types';
 
 // API functions
-async function fetchProducts(queryParams?: { q?: string }) {
-  console.log('Fetching products with query params:', queryParams);
-  const response = await fetch('/api/inventory' + (queryParams?.q ? `?q=${encodeURIComponent(queryParams.q)}` : ''));
+async function fetchProducts(queryParams?: { q?: string; storeId?: string }) {
+  const params = new URLSearchParams();
+  if (queryParams?.q) params.set('q', queryParams.q);
+  if (queryParams?.storeId) params.set('storeId', queryParams.storeId);
+  const qs = params.toString();
+
+  const response = await fetch('/api/inventory' + (qs ? `?${qs}` : ''));
   if (!response.ok) throw new Error('Failed to fetch products');
 
   const data = await response.json();
@@ -60,13 +64,13 @@ export async function deleteProduct(id: string) {
 /**
  * Fetch all products
  */
-export function useProducts(queryParams?: { q?: string }) {
+export function useProducts(queryParams?: { q?: string, storeId?: string }) {
   const setProducts = useInventoryStore(state => state.setProducts);
   const setLoading = useInventoryStore(state => state.setLoading);
   const setError = useInventoryStore(state => state.setError);
 
   return useQuery({
-    queryKey: ['products', queryParams?.q],
+    queryKey: ['products', queryParams],
     queryFn: () => fetchProducts(queryParams),
   });
 }

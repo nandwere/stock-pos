@@ -4,6 +4,13 @@ import { getCurrentUser, getSession } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { applyStockChange, recordPriceChange } from '@/lib/stock-history';
 import { Prisma } from '@prisma/client';
+import { isAdminUser, resolveStoreId, StoreAccessError } from '@/lib/store-access';
+
+
+class HttpError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+
 
 // GET single sale
 export async function GET(
@@ -51,6 +58,13 @@ export async function GET(
 }
 
 // PUT/UPDATE inventory item
+// Allowlist. The old code spread the whole request body into prisma.product.update, so a client could also
+// send merchantId, id, storeStocks etc. and have them written. Add a field here if your form sends one I missed.
+const EDITABLE = [
+  'name', 'description', 'sku', 'barcode', 'categoryId', 'costPrice', 'sellingPrice', 'reorderLevel',
+  'unit', 'isActive', 'showOnStorefront', 'isService', 'imageUrl', 'imagePublicId', 'supplierId',
+] as const;
+
 export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -62,54 +76,80 @@ export async function PUT(
     }
     const { merchantId } = session;
     const user = await getCurrentUser();
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+    // POST requires 'products.create'; PUT had no permission check, so any signed-in user could change prices.
+    // if (!(await hasPermission('products.edit'))) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
     const { id } = await params;
     const body = await request.json();
-    const existingProduct = await prisma.product.findUnique({
-      where: { id, merchantId },
-      include: {
-        category: {
-          select: {
-            id: true,
-            name: true,
-            description: true
-          }
-        },
-      }
-    });
-    const { categoryId, ...updateData } = body;
-    const existingCategory = await prisma.category.findUnique({
-      where: { id: categoryId, merchantId },
-      include: {
-      }
-    });
+
+    const fields: Record<string, unknown> = {};
+    for (const k of EDITABLE) if (k in body) fields[k] = body[k];
+
+    // A category from another merchant must not be attachable.
+    if (fields.categoryId) {
+      const cat = await prisma.category.findFirst({ where: { id: String(fields.categoryId), merchantId }, select: { id: true } });
+      if (!cat) throw new HttpError(404, 'Category not found');
+    }
+
+    // ── Stock edit: what the form calls "current stock" ──────────────────────
+    const { currentStock, priceChangeReason } = body;
+    let wanted: Prisma.Decimal | null = null;
+    if (currentStock != null && currentStock !== '') {
+      try { wanted = new Prisma.Decimal(currentStock); } catch { throw new HttpError(400, 'Current stock must be a number'); }
+      if (wanted.isNegative()) throw new HttpError(400, 'Current stock cannot be negative');
+    }
+    // body.storeId = "set THIS store's quantity to currentStock". Without it, currentStock is the merchant-wide total.
+    const explicitStoreId = body.storeId
+      ? await resolveStoreId({ merchantId, userId: user.id, isAdmin: isAdminUser(user), requested: body.storeId })
+      : null;
 
     const updated = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       const before = await tx.product.findFirst({
         where: { id, merchantId },
         select: { costPrice: true, sellingPrice: true, currentStock: true, isService: true },
       });
-      if (!before) throw new Error('NOT_FOUND');
+      if (!before) throw new HttpError(404, 'Product not found');
 
-      const { currentStock, priceChangeReason, ...fields } = body; // strip stock from the plain update
-      const product = await tx.product.update({ where: { id }, data: fields });
+      const product = await tx.product.update({ where: { id }, data: fields as Prisma.ProductUncheckedUpdateInput });
 
       await recordPriceChange(tx, {
-        merchantId, productId: id, userId: user?.id,
+        merchantId, productId: id, userId: user.id,
         before: { costPrice: before.costPrice, sellingPrice: before.sellingPrice },
         after: { costPrice: product.costPrice, sellingPrice: product.sellingPrice },
         reason: priceChangeReason,
       });
 
-      // If the edit form changes stock, log it as a delta
-      if (currentStock != null && !before.isService) {
-        const delta = new Prisma.Decimal(currentStock).minus(before.currentStock);
-        if (!delta.isZero()) {
-          await applyStockChange(tx, {
-            merchantId, productId: id, userId: user?.id,
-            type: 'MANUAL_EDIT', change: delta, allowNegative: true,
-            note: 'Edited from product form',
+      if (wanted && !before.isService) {
+        let storeId = explicitStoreId;
+
+        if (!storeId) {
+          // The edit form re-sends the unchanged total on every save: that is not a stock change.
+          if (!wanted.equals(before.currentStock)) {
+            const stores = await tx.store.findMany({ where: { merchantId, isActive: true }, select: { id: true }, take: 2 });
+            if (stores.length > 1) {
+              throw new HttpError(400, 'You have several stores. Choose which store to change, or use Stock Adjustments.');
+            }
+            if (stores.length === 0) throw new HttpError(400, 'No active store found.');
+            storeId = stores[0].id;   // single-store merchant: the total IS that store's stock
+          }
+        }
+
+        if (storeId) {
+          const row = await tx.storeStock.findUnique({
+            where: { storeId_productId: { storeId, productId: id } }, select: { quantity: true },
           });
+          // Delta from the store's LIVE quantity, so the store ends at exactly the figure typed in.
+          const delta = wanted.minus(row?.quantity ?? 0);
+          if (!delta.isZero()) {
+            await applyStockChange(tx, {
+              merchantId, storeId, productId: id, userId: user.id,
+              type: 'MANUAL_EDIT', change: delta, allowNegative: true,
+              note: 'Edited from product form',
+            });
+          }
         }
       }
 
@@ -117,12 +157,15 @@ export async function PUT(
     });
 
     return NextResponse.json(updated);
-  } catch (error) {
+  } catch (error: any) {
+    if (error instanceof HttpError || error instanceof StoreAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
+    if (error?.code === 'P2002') {
+      return NextResponse.json({ error: 'A product with this SKU or barcode already exists' }, { status: 409 });
+    }
     console.error('Error updating product:', error);
-    return NextResponse.json(
-      { error: 'Failed to update product' },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: 'Failed to update product' }, { status: 500 });
   }
 }
 

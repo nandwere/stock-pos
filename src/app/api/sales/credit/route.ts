@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/auth';
-import { requireFeature } from '@/lib/plan-guard';
+import { planErrorResponse, requireFeature } from '@/lib/plan-guard';
 
 export async function GET(request: NextRequest) {
   try {
@@ -73,6 +73,9 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({ sales: withBalance, summary });
   } catch (error) {
+    const planBlock = planErrorResponse(error);
+    if (planBlock) return planBlock;          // 402 { error, code: 'FEATURE_LOCKED', requiredPlan, ... }
+
     console.error('Credit sales error:', error);
     return NextResponse.json({ error: 'Failed to fetch credit sales' }, { status: 500 });
   }
