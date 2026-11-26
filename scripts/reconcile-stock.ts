@@ -1,8 +1,7 @@
 // scripts/reconcile-stock.ts — checks Product.currentStock == sum of its StoreStock rows.
 // Run: npx tsx scripts/reconcile-stock.ts          (report only)
 //      npx tsx scripts/reconcile-stock.ts --fix    (set Product.currentStock to the store sum)
-import { PrismaClient } from '@prisma/client';
-const prisma = new PrismaClient();
+import { prisma } from '@/lib/prisma';
 
 async function main() {
   const fix = process.argv.includes('--fix');
