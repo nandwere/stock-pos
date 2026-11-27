@@ -34,9 +34,9 @@ export function PaymentModal({ total, onClose, onComplete }: any) {
   const discount = program && redeemPts > 0 && redeemValid ? round3(redeemPts * program.pointValue) : 0;
   const due = Math.max(0, round3(total - discount));
 
-  const [amountPaid, setAmountPaid] = useState(total.toString());
+  const [amountPaid, setAmountPaid] = useState('0');
   useEffect(() => { setRedeem(''); }, [customerPhone]);
-  useEffect(() => { setAmountPaid(String(due)); }, [due]);   // keep "amount paid" in step with the discounted total
+  // useEffect(() => { setAmountPaid(String(due)); }, [due]);   // keep "amount paid" in step with the discounted total
 
   const earnPreview = program && phoneValid ? Math.floor(due / program.spendPerPoint) : 0;
 
@@ -110,12 +110,18 @@ export function PaymentModal({ total, onClose, onComplete }: any) {
 
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">
-              Amount Paid {isCredit && <span className="text-gray-400 font-normal">(deposit, optional)</span>}
+              Amount Tendered {isCredit && <span className="text-gray-400 font-normal">(deposit, optional)</span>}
             </label>
-            <input type="number" value={amountPaid} onChange={e => setAmountPaid(e.target.value)} disabled={submitting}
+            <input type="number" value={amountPaid}
+              onFocus={e => e.target.select()}
+              onChange={e => setAmountPaid(e.target.value)} disabled={submitting}
               className="w-full px-4 py-3 border border-gray-300 rounded-lg text-lg font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-50"
               step="0.01" min={0} max={isCredit ? due : undefined} />
           </div>
+          <button type="button" onClick={() => setAmountPaid(String(due))} disabled={submitting}
+            className="mt-2 text-sm text-blue-600 hover:underline">
+            Exact amount
+          </button>
 
           {change > 0 && !isCredit && (
             <div className="bg-green-50 p-4 rounded-lg">

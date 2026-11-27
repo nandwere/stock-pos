@@ -25,6 +25,7 @@ import { useCreateSale } from '@/lib/hooks/use-sales';
 import { formatCurrency } from '@/lib/stock-calculations';
 import { Product } from '@/types';
 import { StoreSwitcher, useResolvedStore } from '../StoreSwitcher';
+import { PaymentModal } from './PaymentModal';
 
 export function POSInterface() {
   const [showCart, setShowCart] = useState(false);
@@ -570,230 +571,230 @@ function CartItemCard({ item, onUpdateQuantity, onRemove }: any) {
   );
 }
 // Payment Modal Component
-function PaymentModal({ total, onClose, onComplete }: any) {
-  const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'CREDIT' | 'MOBILE_MONEY'>('CASH');
-  const [amountPaid, setAmountPaid] = useState(total.toString());
-  const [customerName, setCustomerName] = useState('');
-  const [customerPhone, setCustomerPhone] = useState('');
-  const [dueDate, setDueDate] = useState('');
-  const [submitting, setSubmitting] = useState(false);  // ← guard
-  const isCredit = paymentMethod === 'CREDIT';
+// function PaymentModal({ total, onClose, onComplete }: any) {
+//   const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'CREDIT' | 'MOBILE_MONEY'>('CASH');
+//   const [amountPaid, setAmountPaid] = useState(total.toString());
+//   const [customerName, setCustomerName] = useState('');
+//   const [customerPhone, setCustomerPhone] = useState('');
+//   const [dueDate, setDueDate] = useState('');
+//   const [submitting, setSubmitting] = useState(false);  // ← guard
+//   const isCredit = paymentMethod === 'CREDIT';
 
-  // Basic phone sanity check — adjust regex to your market (this is loose E.164-ish)
-  const phoneValid = /^\+?\d{7,15}$/.test(customerPhone.trim());
+//   // Basic phone sanity check — adjust regex to your market (this is loose E.164-ish)
+//   const phoneValid = /^\+?\d{7,15}$/.test(customerPhone.trim());
 
-  const creditFieldsValid =
-    !isCredit || (customerName.trim().length > 0 && phoneValid && dueDate.length > 0);
+//   const creditFieldsValid =
+//     !isCredit || (customerName.trim().length > 0 && phoneValid && dueDate.length > 0);
 
-  // For credit sales, amount paid can legitimately be 0 (nothing paid up front)
-  const amountValid = isCredit
-    ? parseFloat(amountPaid || '0') >= 0
-    : parseFloat(amountPaid || '0') >= total;
+//   // For credit sales, amount paid can legitimately be 0 (nothing paid up front)
+//   const amountValid = isCredit
+//     ? parseFloat(amountPaid || '0') >= 0
+//     : parseFloat(amountPaid || '0') >= total;
 
-  const change = Math.max(0, parseFloat(amountPaid || '0') - total);
-  const canComplete = amountValid && creditFieldsValid && !submitting;
+//   const change = Math.max(0, parseFloat(amountPaid || '0') - total);
+//   const canComplete = amountValid && creditFieldsValid && !submitting;
 
-  const handleComplete = async () => {
-    // Hard-block any second invocation while the first is in-flight
-    if (submitting) return;
-    setSubmitting(true);
+//   const handleComplete = async () => {
+//     // Hard-block any second invocation while the first is in-flight
+//     if (submitting) return;
+//     setSubmitting(true);
 
-    try {
-      await onComplete({
-        paymentMethod,
-        amountPaid: parseFloat(amountPaid),
-        change,
-        customerName: customerName || undefined,
-        ...(isCredit && {
-          customerPhone: customerPhone.trim(),
-          dueDate, // ISO date string, e.g. "2026-08-22"
-        }),
-      });
-      // onComplete is responsible for closing the modal on success.
-      // If it throws, we re-enable the button so the cashier can retry.
-    } catch {
-      setSubmitting(false);
-    }
-  };
+//     try {
+//       await onComplete({
+//         paymentMethod,
+//         amountPaid: parseFloat(amountPaid),
+//         change,
+//         customerName: customerName || undefined,
+//         ...(isCredit && {
+//           customerPhone: customerPhone.trim(),
+//           dueDate, // ISO date string, e.g. "2026-08-22"
+//         }),
+//       });
+//       // onComplete is responsible for closing the modal on success.
+//       // If it throws, we re-enable the button so the cashier can retry.
+//     } catch {
+//       setSubmitting(false);
+//     }
+//   };
 
-  return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center text-gray-500 justify-center z-50">
-      <div className="bg-white rounded-lg shadow-xl w-full max-w-md">
-        <div className="p-6 border-b flex items-center justify-between">
-          <h2 className="text-xl font-bold">Payment</h2>
-          {/* Prevent closing while a submission is in-flight */}
-          <button
-            onClick={onClose}
-            disabled={submitting}
-            className="text-gray-500 hover:text-gray-700 disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            <X className="w-6 h-6" />
-          </button>
-        </div>
+//   return (
+//     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center text-gray-500 justify-center z-50">
+//       <div className="bg-white rounded-lg shadow-xl w-full max-w-md">
+//         <div className="p-6 border-b flex items-center justify-between">
+//           <h2 className="text-xl font-bold">Payment</h2>
+//           {/* Prevent closing while a submission is in-flight */}
+//           <button
+//             onClick={onClose}
+//             disabled={submitting}
+//             className="text-gray-500 hover:text-gray-700 disabled:opacity-40 disabled:cursor-not-allowed"
+//           >
+//             <X className="w-6 h-6" />
+//           </button>
+//         </div>
 
-        <div className="p-6 space-y-6">
-          <div className="text-center py-4 bg-blue-50 rounded-lg">
-            <div className="text-sm text-gray-600 mb-1">Amount Due</div>
-            <div className="text-3xl font-bold text-blue-600">
-              {formatCurrency(total)}
-            </div>
-          </div>
+//         <div className="p-6 space-y-6">
+//           <div className="text-center py-4 bg-blue-50 rounded-lg">
+//             <div className="text-sm text-gray-600 mb-1">Amount Due</div>
+//             <div className="text-3xl font-bold text-blue-600">
+//               {formatCurrency(total)}
+//             </div>
+//           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Payment Method
-            </label>
-            <div className="grid grid-cols-3 gap-2">
-              {[
-                { value: 'CASH', icon: Banknote, label: 'Cash' },
-                { value: 'CREDIT', icon: CreditCard, label: 'Credit' },
-                { value: 'MOBILE_MONEY', icon: Smartphone, label: 'M-Pesa' },
-              ].map(({ value, icon: Icon, label }) => (
-                <button
-                  key={value}
-                  onClick={() => !submitting && setPaymentMethod(value as any)}
-                  disabled={submitting}
-                  className={`p-3 border rounded-lg flex flex-col items-center gap-2 transition-colors disabled:opacity-50 ${paymentMethod === value
-                    ? 'border-blue-600 bg-blue-50'
-                    : 'border-gray-300 hover:border-gray-400'
-                    }`}
-                >
-                  <Icon className="w-6 h-6" />
-                  <span className="text-sm font-medium">{label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
+//           <div>
+//             <label className="block text-sm font-medium text-gray-700 mb-2">
+//               Payment Method
+//             </label>
+//             <div className="grid grid-cols-3 gap-2">
+//               {[
+//                 { value: 'CASH', icon: Banknote, label: 'Cash' },
+//                 { value: 'CREDIT', icon: CreditCard, label: 'Credit' },
+//                 { value: 'MOBILE_MONEY', icon: Smartphone, label: 'M-Pesa' },
+//               ].map(({ value, icon: Icon, label }) => (
+//                 <button
+//                   key={value}
+//                   onClick={() => !submitting && setPaymentMethod(value as any)}
+//                   disabled={submitting}
+//                   className={`p-3 border rounded-lg flex flex-col items-center gap-2 transition-colors disabled:opacity-50 ${paymentMethod === value
+//                     ? 'border-blue-600 bg-blue-50'
+//                     : 'border-gray-300 hover:border-gray-400'
+//                     }`}
+//                 >
+//                   <Icon className="w-6 h-6" />
+//                   <span className="text-sm font-medium">{label}</span>
+//                 </button>
+//               ))}
+//             </div>
+//           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Amount Paid {isCredit && <span className="text-gray-400 font-normal">(deposit, optional)</span>}
-            </label>
-            <input
-              type="number"
-              value={amountPaid}
-              onChange={(e) => setAmountPaid(e.target.value)}
-              disabled={submitting}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg text-lg font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-50"
-              step="0.01"
-              min={0}
-              max={isCredit ? total : undefined}
-            />
-          </div>
+//           <div>
+//             <label className="block text-sm font-medium text-gray-700 mb-2">
+//               Amount Paid {isCredit && <span className="text-gray-400 font-normal">(deposit, optional)</span>}
+//             </label>
+//             <input
+//               type="number"
+//               value={amountPaid}
+//               onChange={(e) => setAmountPaid(e.target.value)}
+//               disabled={submitting}
+//               className="w-full px-4 py-3 border border-gray-300 rounded-lg text-lg font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-50"
+//               step="0.01"
+//               min={0}
+//               max={isCredit ? total : undefined}
+//             />
+//           </div>
 
-          {change > 0 && !isCredit && (
-            <div className="bg-green-50 p-4 rounded-lg">
-              <div className="text-sm text-gray-600 mb-1">Change</div>
-              <div className="text-2xl font-bold text-green-600">
-                {formatCurrency(change)}
-              </div>
-            </div>
-          )}
+//           {change > 0 && !isCredit && (
+//             <div className="bg-green-50 p-4 rounded-lg">
+//               <div className="text-sm text-gray-600 mb-1">Change</div>
+//               <div className="text-2xl font-bold text-green-600">
+//                 {formatCurrency(change)}
+//               </div>
+//             </div>
+//           )}
 
-          {isCredit && (
-            <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 space-y-4">
-              <div className="text-sm font-semibold text-amber-800">
-                Credit sale — customer details required
-              </div>
+//           {isCredit && (
+//             <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 space-y-4">
+//               <div className="text-sm font-semibold text-amber-800">
+//                 Credit sale — customer details required
+//               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Customer Name <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
-                  disabled={submitting}
-                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-50"
-                  placeholder="Full name"
-                />
-              </div>
+//               <div>
+//                 <label className="block text-sm font-medium text-gray-700 mb-2">
+//                   Customer Name <span className="text-red-500">*</span>
+//                 </label>
+//                 <input
+//                   type="text"
+//                   value={customerName}
+//                   onChange={(e) => setCustomerName(e.target.value)}
+//                   disabled={submitting}
+//                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-50"
+//                   placeholder="Full name"
+//                 />
+//               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Phone Number <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="tel"
-                  value={customerPhone}
-                  onChange={(e) => setCustomerPhone(e.target.value)}
-                  disabled={submitting}
-                  className={`w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-50 ${customerPhone && !phoneValid ? 'border-red-400' : 'border-gray-300'
-                    }`}
-                  placeholder="+254 7XX XXX XXX"
-                />
-                {customerPhone && !phoneValid && (
-                  <p className="text-xs text-red-500 mt-1">Enter a valid phone number</p>
-                )}
-              </div>
+//               <div>
+//                 <label className="block text-sm font-medium text-gray-700 mb-2">
+//                   Phone Number <span className="text-red-500">*</span>
+//                 </label>
+//                 <input
+//                   type="tel"
+//                   value={customerPhone}
+//                   onChange={(e) => setCustomerPhone(e.target.value)}
+//                   disabled={submitting}
+//                   className={`w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-50 ${customerPhone && !phoneValid ? 'border-red-400' : 'border-gray-300'
+//                     }`}
+//                   placeholder="+254 7XX XXX XXX"
+//                 />
+//                 {customerPhone && !phoneValid && (
+//                   <p className="text-xs text-red-500 mt-1">Enter a valid phone number</p>
+//                 )}
+//               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Repayment Due Date <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="date"
-                  value={dueDate}
-                  onChange={(e) => setDueDate(e.target.value)}
-                  disabled={submitting}
-                  min={new Date().toISOString().split('T')[0]}
-                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-50"
-                />
-              </div>
-            </div>
-          )}
+//               <div>
+//                 <label className="block text-sm font-medium text-gray-700 mb-2">
+//                   Repayment Due Date <span className="text-red-500">*</span>
+//                 </label>
+//                 <input
+//                   type="date"
+//                   value={dueDate}
+//                   onChange={(e) => setDueDate(e.target.value)}
+//                   disabled={submitting}
+//                   min={new Date().toISOString().split('T')[0]}
+//                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-50"
+//                 />
+//               </div>
+//             </div>
+//           )}
 
-          {!isCredit && (
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Customer Name (Optional)
-              </label>
-              <input
-                type="text"
-                value={customerName}
-                onChange={(e) => setCustomerName(e.target.value)}
-                disabled={submitting}
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-50"
-                placeholder="Enter customer name"
-              />
-            </div>
-          )}
-        </div>
+//           {!isCredit && (
+//             <div>
+//               <label className="block text-sm font-medium text-gray-700 mb-2">
+//                 Customer Name (Optional)
+//               </label>
+//               <input
+//                 type="text"
+//                 value={customerName}
+//                 onChange={(e) => setCustomerName(e.target.value)}
+//                 disabled={submitting}
+//                 className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-50"
+//                 placeholder="Enter customer name"
+//               />
+//             </div>
+//           )}
+//         </div>
 
-        <div className="p-6 border-t flex gap-3">
-          <button
-            onClick={onClose}
-            disabled={submitting}
-            className="flex-1 px-4 py-3 border border-gray-300 rounded-lg font-semibold hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={handleComplete}
-            disabled={!canComplete}
-            className="flex-1 px-4 py-3 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-          >
-            {submitting ? (
-              <>
-                <svg className="animate-spin w-5 h-5" viewBox="0 0 24 24" fill="none">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
-                </svg>
-                Processing…
-              </>
-            ) : (
-              <>
-                <Receipt className="w-5 h-5" />
-                Complete Sale
-              </>
-            )}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
+//         <div className="p-6 border-t flex gap-3">
+//           <button
+//             onClick={onClose}
+//             disabled={submitting}
+//             className="flex-1 px-4 py-3 border border-gray-300 rounded-lg font-semibold hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
+//           >
+//             Cancel
+//           </button>
+//           <button
+//             onClick={handleComplete}
+//             disabled={!canComplete}
+//             className="flex-1 px-4 py-3 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+//           >
+//             {submitting ? (
+//               <>
+//                 <svg className="animate-spin w-5 h-5" viewBox="0 0 24 24" fill="none">
+//                   <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+//                   <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
+//                 </svg>
+//                 Processing…
+//               </>
+//             ) : (
+//               <>
+//                 <Receipt className="w-5 h-5" />
+//                 Complete Sale
+//               </>
+//             )}
+//           </button>
+//         </div>
+//       </div>
+//     </div>
+//   );
+// }
 
 function SaveDraftModal({ onClose, onSave, saving }: any) {
   const [customerName, setCustomerName] = useState('');
