@@ -55,7 +55,7 @@ export function PaymentModal({ total, onClose, onComplete }: any) {
         amountPaid: parseFloat(amountPaid),
         change,
         customerName: customerName || undefined,
-        ...(phoneValid && (isCredit || program) && { customerPhone: customerPhone.trim() }),
+        ...(phoneValid && { customerPhone: customerPhone.trim() }),
         ...(isCredit && { dueDate }),
         ...(redeemPts > 0 && redeemValid && { redeemPoints: redeemPts }),
       });
@@ -146,12 +146,6 @@ export function PaymentModal({ total, onClose, onComplete }: any) {
                 <input type="text" value={customerName} onChange={e => setCustomerName(e.target.value)} disabled={submitting}
                   className={field} placeholder="Full name" />
               </div>
-              {/* <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Phone Number <span className="text-red-500">*</span></label>
-                <input type="tel" value={customerPhone} onChange={e => setCustomerPhone(e.target.value)} disabled={submitting}
-                  className={`${field} ${customerPhone && !phoneValid ? 'border-red-400' : ''}`} placeholder="+254 7XX XXX XXX" />
-                {customerPhone && !phoneValid && <p className="text-xs text-red-500 mt-1">Enter a valid phone number</p>}
-              </div> */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Repayment Due Date <span className="text-red-500">*</span></label>
                 <input type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} disabled={submitting}

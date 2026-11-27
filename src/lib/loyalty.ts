@@ -2,7 +2,7 @@
 import { Prisma } from '@prisma/client';
 type Tx = Prisma.TransactionClient;
 
-export class LoyaltyError extends Error {}
+export class LoyaltyError extends Error { }
 
 export const normalizePhone = (raw: string) => {
   const d = raw.replace(/\D/g, '');
@@ -66,14 +66,27 @@ async function post(tx: Tx, a: {
     });
   }
   const { loyaltyPoints } = await tx.customer.findUniqueOrThrow({ where: { id: a.customerId }, select: { loyaltyPoints: true } });
-  return tx.loyaltyTransaction.create({ data: { ...a, balanceAfter: loyaltyPoints } });
+  // in post(), replace the last line
+  return tx.loyaltyTransaction.create({
+    data: {
+      merchantId: a.merchantId,
+      customerId: a.customerId,
+      saleId: a.saleId,
+      userId: a.userId,
+      type: a.type,
+      points: a.points,
+      note: a.note,
+      balanceAfter: loyaltyPoints,
+    },
+  });
 }
 
 /** After the sale row exists. For non-credit sales call at checkout; for CREDIT sales call from the repay route when settledAt is set. */
 export async function earnPoints(tx: Tx, p: { merchantId: string; customerId: string; saleId: string; userId?: string; amount: number }) {
   const program = await getActiveProgram(tx, p.merchantId);
   if (!program) return null;
-  return post(tx, { ...p, type: 'EARN', points: Math.floor(p.amount / program.spendPerPoint) });
+  const { amount, ...rest } = p;
+  return post(tx, { ...rest, type: 'EARN', points: Math.floor(amount / program.spendPerPoint) });
 }
 
 export const redeemPoints = (tx: Tx, p: { merchantId: string; customerId: string; saleId: string; userId?: string; points: number }) =>
