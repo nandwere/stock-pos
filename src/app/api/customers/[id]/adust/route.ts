@@ -1,25 +1,38 @@
+// app/api/customers/[id]/adjust/route.ts
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { requireSession, handleError, HttpError } from '@/lib/api-guard';
+import { requireSession, handleError } from '@/lib/api-guard';
 import { requireFeature } from '@/lib/plan-guard';
-import { adjustPoints } from '@/lib/loyalty';
+import { getCurrentUser } from '@/lib/auth';
+import { adjustPoints, LoyaltyError } from '@/lib/loyalty';
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const s = await requireSession('loyalty.manage');
+    const s = await requireSession('loyalty.manage');   // consider a stricter 'loyalty.adjust' for OWNER/MANAGER
     await requireFeature(s.merchantId, 'loyalty');
+    const user = await getCurrentUser();
+    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     const { id } = await params;
-    const b = await req.json();
 
-    const points = Number(b.points), note = String(b.note ?? '').trim();
-    if (!Number.isInteger(points) || points === 0) throw new HttpError(400, 'Enter a whole number of points (negative to remove).');
-    if (note.length < 3) throw new HttpError(400, 'A reason is required for manual adjustments.');
+    const body = await req.json();
+    const points = Number(body.points);
+    const note = String(body.reason ?? '').trim();
 
-    const customer = await prisma.customer.findFirst({ where: { id, merchantId: s.merchantId }, select: { id: true } });
-    if (!customer) throw new HttpError(404, 'Customer not found.');
+    if (!Number.isInteger(points) || points === 0 || Math.abs(points) > 100_000)
+      return NextResponse.json({ error: 'Enter a non-zero whole number of points' }, { status: 400 });
+    if (note.length < 3)
+      return NextResponse.json({ error: 'A reason is required' }, { status: 400 });
 
-    await prisma.$transaction(tx => adjustPoints(tx, { merchantId: s.merchantId, customerId: id, userId: s.userId, points, note }));
-    const updated = await prisma.customer.findUnique({ where: { id }, select: { id: true, loyaltyPoints: true } });
-    return NextResponse.json(updated);
-  } catch (e) { return handleError(e); }
+    const txn = await prisma.$transaction(async tx => {
+      const c = await tx.customer.findFirst({ where: { id, merchantId: s.merchantId }, select: { id: true } });
+      if (!c) return null;
+      return adjustPoints(tx, { merchantId: s.merchantId, customerId: id, userId: user.id, points, note });
+    });
+
+    if (!txn) return NextResponse.json({ error: 'Customer not found' }, { status: 404 });
+    return NextResponse.json({ balance: txn.balanceAfter });
+  } catch (e) {
+    if (e instanceof LoyaltyError) return NextResponse.json({ error: e.message }, { status: 400 });
+    return handleError(e);
+  }
 }

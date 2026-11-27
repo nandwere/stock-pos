@@ -129,6 +129,14 @@ export function PaymentModal({ total, onClose, onComplete }: any) {
               <div className="text-2xl font-bold text-green-600">{formatCurrency(change)}</div>
             </div>
           )}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">
+              Customer Phone <span className="text-gray-400 font-normal">{isCredit ? '*' : '(optional, for loyalty points)'}</span>
+            </label>
+            <input type="tel" value={customerPhone} onChange={e => setCustomerPhone(e.target.value)} disabled={submitting}
+              className={`${field} ${customerPhone && !phoneValid ? 'border-red-400' : ''}`} placeholder="+254 7XX XXX XXX" />
+            {customerPhone && !phoneValid && <p className="text-xs text-red-500 mt-1">Enter a valid phone number</p>}
+          </div>
 
           {isCredit ? (
             <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 space-y-4">
@@ -138,12 +146,12 @@ export function PaymentModal({ total, onClose, onComplete }: any) {
                 <input type="text" value={customerName} onChange={e => setCustomerName(e.target.value)} disabled={submitting}
                   className={field} placeholder="Full name" />
               </div>
-              <div>
+              {/* <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Phone Number <span className="text-red-500">*</span></label>
                 <input type="tel" value={customerPhone} onChange={e => setCustomerPhone(e.target.value)} disabled={submitting}
                   className={`${field} ${customerPhone && !phoneValid ? 'border-red-400' : ''}`} placeholder="+254 7XX XXX XXX" />
                 {customerPhone && !phoneValid && <p className="text-xs text-red-500 mt-1">Enter a valid phone number</p>}
-              </div>
+              </div> */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Repayment Due Date <span className="text-red-500">*</span></label>
                 <input type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} disabled={submitting}
@@ -157,16 +165,6 @@ export function PaymentModal({ total, onClose, onComplete }: any) {
                 <input type="text" value={customerName} onChange={e => setCustomerName(e.target.value)} disabled={submitting}
                   className={field} placeholder="Enter customer name" />
               </div>
-              {program && (
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Customer Phone <span className="text-gray-400 font-normal">(for loyalty points)</span>
-                  </label>
-                  <input type="tel" value={customerPhone} onChange={e => setCustomerPhone(e.target.value)} disabled={submitting}
-                    className={`${field} ${customerPhone && !phoneValid ? 'border-red-400' : ''}`} placeholder="+254 7XX XXX XXX" />
-                  {customerPhone && !phoneValid && <p className="text-xs text-red-500 mt-1">Enter a valid phone number</p>}
-                </div>
-              )}
             </div>
           )}
 

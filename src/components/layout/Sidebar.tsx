@@ -69,8 +69,8 @@ const navigationItems: NavItem[] = [
     permission: 'orders.view'
   },
   {
-    href: '/loyalty',
-    label: 'Loyalty',
+    href: '/customers',
+    label: 'Customers',
     icon: ShoppingBag,
     group: 'main',
     permission: 'loyalty.manage'
@@ -172,6 +172,13 @@ const navigationItems: NavItem[] = [
     icon: CreditCard,
     group: 'payment',
     permission: 'plans.manage',
+  },
+  {
+    href: '/loyalty',
+    label: 'Loyalty',
+    icon: ShoppingBag,
+    group: 'management',
+    permission: 'loyalty.manage'
   },
     {
     href: '/stores',

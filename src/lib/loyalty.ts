@@ -55,7 +55,7 @@ async function post(tx: Tx, a: {
       where: { id: a.customerId, merchantId: a.merchantId, loyaltyPoints: { gte: -a.points } },
       data: { loyaltyPoints: { increment: a.points } },
     });
-    if (ok.count === 0 && a.type === 'REDEEM') throw new LoyaltyError('Not enough points.');
+    if (ok.count === 0 && (a.type === 'REDEEM' || a.type === 'ADJUST')) throw new LoyaltyError('Not enough points.');
     if (ok.count === 0) {   // reversal/adjust bigger than balance: floor at zero rather than fail a return
       await tx.customer.update({ where: { id: a.customerId }, data: { loyaltyPoints: 0 } });
     }
