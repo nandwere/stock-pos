@@ -24,6 +24,11 @@ const WANTED: Record<string, [string, P[]]> = {
   admin: ['Administration', [
     ['billing.manage', 'Manage plan payments', [], true],
   ]],
+  float: ['M-Pesa Float', [
+    ['float.record', 'Open/close float and record agent transactions', MC],
+    ['float.view', 'View float history and reports', M],
+    ['float.manage', 'Void float transactions', M],
+  ]],
   reports: ['Reports', [
   ['dashboard.financials', 'See profit & inventory value on dashboard', M],
 ]],

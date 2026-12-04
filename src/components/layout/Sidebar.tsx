@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import {
   LayoutDashboard, Package, ShoppingCart, ClipboardList, BarChart3, Users,
-  Settings, Tag, ShoppingBag, Building2, CreditCard, ChevronDown, Receipt, LifeBuoy, Handshake,
+  Settings, Tag, ShoppingBag, Building2, CreditCard, ChevronDown, Receipt, LifeBuoy, Handshake, Smartphone,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useSettings } from '@/lib/hooks/use-settings';
@@ -53,6 +53,13 @@ const navigationItems: NavItem[] = [
     icon: ShoppingBag,
     group: 'main',
     permission: 'sales.view'
+  },
+  {
+    href: '/float',
+    label: 'M-Pesa Float',
+    icon: Smartphone,
+    group: 'main',
+    permission: 'float.record'
   },
   {
     href: '/sales/credit',

@@ -170,6 +170,8 @@ model Merchant {
   adjustments       StockAdjustment[]
   dailySummaries    DailySummary[]
   shifts            Shift[]
+  floatSessions     FloatSession[]
+  agentTransactions AgentTransaction[]
   settings          Settings[]
   otpCodes          OtpCode[]
   paymentRequests   PaymentRequest[]
@@ -212,6 +214,10 @@ model User {
   stockCounts      StockCount[]
   adjustments      StockAdjustment[]
   shifts           Shift[]
+  floatSessionsOpened FloatSession[] @relation("FloatOpenedBy")
+  floatSessionsClosed FloatSession[] @relation("FloatClosedBy")
+  agentTransactions   AgentTransaction[] @relation("AgentTxnUser")
+  agentTxnVoids       AgentTransaction[] @relation("AgentTxnVoidedBy")
   expenses         Expense[]
   expenseApprovals ExpenseApproval[]
   draftSales DraftSale[]
@@ -982,6 +988,8 @@ model Store {
   stocks         StoreStock[]
   sales          Sale[]
   shifts         Shift[]
+  floatSessions  FloatSession[]
+  agentTransactions AgentTransaction[]
   adjustments    StockAdjustment[]
   stockMovements StockMovement[]
   stockCounts StockCount[]
@@ -1073,4 +1081,89 @@ model LoyaltyTransaction {
   // A sale can earn / redeem / reverse once each. NULL saleId (manual ADJUST) is exempt.
   @@unique([saleId, type])
   @@index([merchantId, customerId, createdAt])
+}
+
+
+// ─────────────────────────────────────────────
+// M-Pesa agent float
+// One float per store, shared by every attendant working that store.
+// A FloatSession is opened with the cash-drawer and M-Pesa float balances and closed with the counted ones.
+// Migration adds a partial unique index so a store can have only ONE open session at a time.
+// ─────────────────────────────────────────────
+
+enum FloatSessionStatus {
+  OPEN
+  CLOSED
+}
+
+enum AgentTxnType {
+  DEPOSIT         // customer hands in cash        → cash +, float −
+  WITHDRAWAL      // customer takes cash out       → cash −, float +
+  FLOAT_BUY_CASH  // bought float for cash         → cash −, float +
+  FLOAT_SELL_CASH // sold float to someone, cash   → cash +, float −
+  FLOAT_BUY_BANK  // bank → M-Pesa float           → float +   (bank movement)
+  FLOAT_SELL_BANK // M-Pesa float → bank           → float −   (bank movement)
+  CASH_TO_BANK    // cash banked                   → cash −    (bank movement)
+  BANK_TO_CASH    // cash drawn from bank          → cash +    (bank movement)
+  COMMISSION      // commission credited to float  → float +
+  OTHER_CASH_IN   // any other cash into the drawer
+  OTHER_CASH_OUT  // e.g. paid from the till
+}
+
+model FloatSession {
+  id           String             @id @default(cuid())
+  merchantId   String
+  storeId      String
+  status       FloatSessionStatus @default(OPEN)
+  openedById   String
+  closedById   String?
+  openedAt     DateTime           @default(now())
+  closedAt     DateTime?
+  openingCash  Decimal            @db.Decimal(12, 2)
+  openingFloat Decimal            @db.Decimal(12, 2)
+  // Snapshot taken at close so the report never changes afterwards
+  cashSales     Decimal?          @db.Decimal(12, 2) // cash taken through the POS during the session
+  expectedCash  Decimal?          @db.Decimal(12, 2)
+  expectedFloat Decimal?          @db.Decimal(12, 2)
+  closingCash   Decimal?          @db.Decimal(12, 2) // counted
+  closingFloat  Decimal?          @db.Decimal(12, 2) // read from the M-Pesa app
+  cashVariance  Decimal?          @db.Decimal(12, 2) // counted - expected
+  floatVariance Decimal?          @db.Decimal(12, 2)
+  notes        String?
+
+  merchant     Merchant           @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  store        Store              @relation(fields: [storeId], references: [id])
+  openedBy     User               @relation("FloatOpenedBy", fields: [openedById], references: [id])
+  closedBy     User?              @relation("FloatClosedBy", fields: [closedById], references: [id])
+  transactions AgentTransaction[]
+
+  @@index([merchantId, storeId, status])
+  @@index([merchantId, storeId, openedAt])
+}
+
+model AgentTransaction {
+  id            String       @id @default(cuid())
+  merchantId    String
+  storeId       String
+  sessionId     String
+  userId        String       // the attendant who recorded it
+  type          AgentTxnType
+  amount        Decimal      @db.Decimal(12, 2)
+  reference     String?      // M-Pesa code / bank slip no. Unique per merchant when given
+  customerPhone String?
+  notes         String?
+  createdAt     DateTime     @default(now())
+  voidedAt      DateTime?
+  voidedById    String?
+  voidReason    String?
+
+  merchant Merchant     @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  store    Store        @relation(fields: [storeId], references: [id])
+  session  FloatSession @relation(fields: [sessionId], references: [id])
+  user     User         @relation("AgentTxnUser", fields: [userId], references: [id])
+  voidedBy User?        @relation("AgentTxnVoidedBy", fields: [voidedById], references: [id])
+
+  @@unique([merchantId, reference])
+  @@index([merchantId, sessionId])
+  @@index([merchantId, storeId, createdAt])
 }

@@ -20,6 +20,7 @@ const DEFAULT_SLUG = 'baraka';
 const FEATURE_GATES: Record<string, Feature> = {
   '/reports': 'reports',
   '/shifts': 'shifts',
+  '/float': 'shifts',
   '/stock-count': 'reports',
   '/inventory/export': 'exports',
   '/settings/users': 'multi_user',
