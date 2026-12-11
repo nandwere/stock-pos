@@ -7,7 +7,7 @@
 //   const verdict = canActOnExpense(actor, action, expense);
 //   if (!verdict.ok) return NextResponse.json({ error: verdict.error }, { status: verdict.status });
 
-export type ExpenseAction = 'view' | 'edit' | 'delete' | 'submit' | 'approve' | 'reject' | 'pay';
+export type ExpenseAction = 'view' | 'edit' | 'delete' | 'submit' | 'approve' | 'reject' | 'pay' | 'void';
 
 type Verdict = { ok: true } | { ok: false; status: number; error: string };
 const deny = (error: string, status = 403): Verdict => ({ ok: false, status, error });
@@ -17,7 +17,6 @@ export function canActOnExpense(
   action: ExpenseAction,
   expense: { userId: string; status: string },
 ): Verdict {
-  const isAdmin = Boolean(actor.isSuperAdmin || actor.role?.isAdmin);
   const own = expense.userId === actor.userId;
 
   switch (action) {
@@ -41,13 +40,23 @@ export function canActOnExpense(
     case 'reject':
       if (!actor.can('expenses.approve')) return deny('You do not have permission to approve expenses.');
       if (expense.status !== 'SUBMITTED') return deny('Only submitted expenses can be approved or rejected.', 409);
-      // Separation of duties: nobody signs off their own expense (admins/owners excepted, as in a one-person shop).
-      if (own && !isAdmin) return deny('You cannot approve your own expense.');
+      // Separation of duties: nobody signs off their own expense, admins and super admins included.
+      // Someone else with 'expenses.approve' has to review it.
+      if (own) return deny('You cannot review your own expense. Another approver must do it.');
       return { ok: true };
 
     case 'pay':
       if (!actor.can('expenses.pay')) return deny('You do not have permission to pay expenses.');
       if (expense.status !== 'APPROVED') return deny('Only approved expenses can be paid.', 409);
       return { ok: true };
+
+    case 'void':
+      if (!actor.can('expenses.void')) return deny('You do not have permission to void expenses.');
+      if (expense.status === 'PAID') return deny('A paid expense cannot be voided.', 409);
+      if (expense.status === 'VOIDED') return deny('This expense is already voided.', 409);
+      return { ok: true };
+
+    default:
+      return deny('Unknown action.', 400);
   }
 }

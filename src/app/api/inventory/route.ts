@@ -107,7 +107,7 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { description, name, sku, categoryId, costPrice, sellingPrice, currentStock, reorderLevel, unit, isActive, showOnStorefront, isService } = body;
+    const { description, name, sku, categoryId, costPrice, sellingPrice, currentStock, reorderLevel, unit, isActive, showOnStorefront, isService, packSize, packLabel, packPrice } = body;
     let imageUrl: string | undefined;
     if (body.imageUrl) {
       const parsed = parseImageUrl(body.imageUrl);
@@ -155,6 +155,9 @@ export async function POST(request: NextRequest) {
           currentStock: isServiceItem ? 0 : currentStock,   // merchant-wide total (== sum of store rows)
           reorderLevel: isServiceItem ? 0 : reorderLevel,
           unit, isActive, showOnStorefront, isService: isServiceItem,
+          packSize: !isServiceItem && Number(packSize) > 0 ? packSize : null,
+          packLabel: !isServiceItem && Number(packSize) > 0 && packLabel ? String(packLabel).trim() : null,
+          packPrice: !isServiceItem && Number(packSize) > 0 && Number(packPrice) > 0 ? packPrice : null,
           ...(imageUrl ? { imageUrl } : {}),
           merchant: { connect: { id: merchantId } },
           category: { connect: { id: categoryId } },

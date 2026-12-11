@@ -85,6 +85,9 @@ export interface Product {
   isActive: boolean;
   showOnStorefront: boolean;
   isService: boolean;
+  packSize?: number | string | null;
+  packPrice?: number | string | null;
+  packLabel?: string | null;
   createdAt: Date;
   updatedAt: Date;
   imageUrl: string | null;

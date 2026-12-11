@@ -4,6 +4,7 @@ import { Product } from '@/types';
 import { useEffect, useMemo, useState } from 'react';
 import { SellWithUs } from './SellWithUs';
 import type { SellWithUsConfig } from '@/lib/sell-with-us';
+import { effectiveBagPrice, lineTotal, packBreakdown, packSaving } from '@/lib/pack-pricing';
 
 // Below this many units, show a "Only N left" warning. Above it, the exact
 // count isn't shown at all — most customers don't need to know there are
@@ -41,6 +42,15 @@ function cartStorageKey(slug: string) {
 
 function formatMoney(amount: number, currency: string) {
   return new Intl.NumberFormat('en-KE', { style: 'currency', currency, minimumFractionDigits: 0 }).format(amount);
+}
+
+// Price of one bag/pack (e.g. a 25 kg bag of rice) when the product has a pack size.
+function packInfo(p: { sellingPrice: number; unit: string; packSize?: number | string | null; packPrice?: number | string | null; packLabel?: string | null; isService?: boolean }) {
+  const size = Number(p.packSize);
+  if (p.isService || !Number.isFinite(size) || size <= 0) return null;
+  const price = effectiveBagPrice(p);
+  if (price == null) return null;
+  return { size, price, name: p.packLabel?.trim() || 'bag', label: `${size} ${p.unit} ${p.packLabel?.trim() || 'bag'}` };
 }
 
 function toWhatsappNumber(raw: string) {
@@ -111,7 +121,7 @@ export function StorefrontClient({
   const cartCount = cart.reduce((sum, line) => sum + line.quantity, 0);
   const subtotal = cart.reduce((sum, line) => {
     const product = productMap.get(line.productId);
-    return product ? sum + product.sellingPrice * line.quantity : sum;
+    return product ? sum + lineTotal(line.quantity, product.sellingPrice, product) : sum;
   }, 0);
   const total = subtotal + (cart.length > 0 ? store.deliveryFee : 0);
 
@@ -126,6 +136,21 @@ export function StorefrontClient({
         return prev.map((l) => (l.productId === productId ? { ...l, quantity: l.quantity + 1 } : l));
       }
       return [...prev, { productId, quantity: 1 }];
+    });
+  }
+
+  // One full bag/pack in a single tap (capped by stock).
+  function addBag(productId: string) {
+    const product = productMap.get(productId);
+    const size = Number(product?.packSize);
+    if (!product || !(size > 0)) return;
+    setCart((prev) => {
+      const existing = prev.find((l) => l.productId === productId);
+      const next = Math.min((existing?.quantity ?? 0) + size, product.currentStock);
+      if (next <= (existing?.quantity ?? 0)) return prev;
+      return existing
+        ? prev.map((l) => (l.productId === productId ? { ...l, quantity: next } : l))
+        : [...prev, { productId, quantity: next }];
     });
   }
 
@@ -239,6 +264,7 @@ export function StorefrontClient({
           const inCart = cart.find((l) => l.productId === p.id);
           const outOfStock = !p.isService && p.currentStock <= 0;
           const lowStock = !p.isService && !outOfStock && p.currentStock <= LOW_STOCK_THRESHOLD;
+          const pack = packInfo(p);
 
           return (
             <div
@@ -266,8 +292,15 @@ export function StorefrontClient({
               <div className="p-4 flex flex-col flex-1">
                 <h3 className="font-semibold">{p.name}</h3>
                 {p.description && <p className="text-sm text-gray-500 line-clamp-2 mt-1">{p.description}</p>}
-                <div className="mt-auto pt-3 flex items-center justify-between">
-                  <span className="font-bold">{formatMoney(p.sellingPrice, store.currency)} per {p.unit}</span>
+                <div className="mt-auto pt-3 flex items-end justify-between gap-2">
+                  {pack ? (
+                    <div className="min-w-0">
+                      <p className="font-bold">{formatMoney(pack.price, store.currency)} <span className="font-medium text-sm text-gray-600">per {pack.label}</span></p>
+                      <p className="text-xs text-gray-500">{formatMoney(p.sellingPrice, store.currency)} per {p.unit}</p>
+                    </div>
+                  ) : (
+                    <span className="font-bold">{formatMoney(p.sellingPrice, store.currency)} per {p.unit}</span>
+                  )}
                   {lowStock && (
                     <span className="text-xs text-amber-600 font-medium">
                       Only {p.currentStock} {p.unit} left
@@ -297,12 +330,22 @@ export function StorefrontClient({
                     </button>
                   </div>
                 ) : (
-                  <button
-                    onClick={() => addToCart(p.id)}
-                    className="mt-2 bg-emerald-600 text-white rounded-lg py-1.5 font-medium"
-                  >
-                    Add
-                  </button>
+                  <div className="mt-2 flex gap-2">
+                    <button
+                      onClick={() => addToCart(p.id)}
+                      className="flex-1 bg-emerald-600 text-white rounded-lg py-1.5 font-medium"
+                    >
+                      Add
+                    </button>
+                    {pack && p.currentStock >= pack.size && (
+                      <button
+                        onClick={() => addBag(p.id)}
+                        className="flex-1 border border-emerald-600 text-emerald-700 rounded-lg py-1.5 font-medium"
+                      >
+                        + 1 {pack.name}
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
             </div>
@@ -418,9 +461,24 @@ export function StorefrontClient({
                         </div>
                         <div>
                           <p className="font-medium">{product.name}</p>
-                          <p className="text-sm text-gray-500">
-                            {formatMoney(product.sellingPrice, store.currency)} per {product.unit} × {line.quantity}
-                          </p>
+                          {(() => {
+                            const cartPack = packInfo(product);
+                            const { bags, loose } = packBreakdown(line.quantity, product);
+                            const saved = packSaving(line.quantity, product.sellingPrice, product);
+                            if (cartPack && saved > 0) {
+                              return (
+                                <p className="text-sm text-gray-500">
+                                  {bags} × {cartPack.label} at {formatMoney(cartPack.price, store.currency)}
+                                  {loose > 0 && <> + {loose} {product.unit} at {formatMoney(product.sellingPrice, store.currency)}</>}
+                                </p>
+                              );
+                            }
+                            return (
+                              <p className="text-sm text-gray-500">
+                                {formatMoney(product.sellingPrice, store.currency)} per {product.unit} × {line.quantity}
+                              </p>
+                            );
+                          })()}
                         </div>
                       </div>
                       <div className="flex items-center gap-2">

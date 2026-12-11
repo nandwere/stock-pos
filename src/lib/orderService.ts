@@ -32,6 +32,7 @@
 import { Prisma, PaymentMethod } from '@prisma/client';
 import { prisma } from './prisma';
 import { generateOrderNumber } from './orderNumber';
+import { packSaving } from './pack-pricing';
 
 export class OrderError extends Error {
   status: number;
@@ -83,7 +84,11 @@ export async function createOrder(merchantSlug: string, input: CreateOrderInput)
   const orderItemsData = input.items.map((item) => {
     const product = productMap.get(item.productId)!;
     const unitPrice = product.sellingPrice;
-    const itemSubtotal = unitPrice.times(item.quantity);
+    // Full bags/packs are charged the bag price; unitPrice stays the per-unit price and subtotal carries the saving.
+    const saving = packSaving(item.quantity, Number(unitPrice), {
+      sellingPrice: Number(unitPrice), packSize: product.packSize?.toString(), packPrice: product.packPrice?.toString(),
+    });
+    const itemSubtotal = unitPrice.times(item.quantity).minus(new Prisma.Decimal(saving));
     subtotal = subtotal.plus(itemSubtotal);
 
     return {
@@ -291,9 +296,9 @@ export async function deliverOrder(
         userId: staffUserId,
         customerName: order.customerName,
         paymentMethod,
-        subtotal: order.subtotal,
+        subtotal: order.items.reduce((s, i) => s.plus(i.unitPrice.times(i.quantity)), new Prisma.Decimal(0)),
         tax: new Prisma.Decimal(0),
-        discount: new Prisma.Decimal(0),
+        discount: order.items.reduce((s, i) => s.plus(i.unitPrice.times(i.quantity).minus(i.subtotal)), new Prisma.Decimal(0)),
         total: order.total,
         amountPaid: order.total,
         change: new Prisma.Decimal(0),
@@ -307,6 +312,7 @@ export async function deliverOrder(
             // (not at order-placement time) — matters for gross profit
             // accuracy if costs change between order and delivery.
             costPrice: item.product.costPrice,
+            discount: item.unitPrice.times(item.quantity).minus(item.subtotal),   // bag-price saving, 0 otherwise
             subtotal: item.subtotal,
           })),
         },

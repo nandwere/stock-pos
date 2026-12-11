@@ -66,7 +66,7 @@ export async function GET() {
             product: {
               select: {
                 id: true, name: true, sku: true, unit: true,
-                isService: true, currentStock: true, sellingPrice: true,
+                isService: true, currentStock: true, sellingPrice: true, packSize: true, packPrice: true,
               },
             },
           },

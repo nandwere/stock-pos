@@ -147,7 +147,7 @@ export async function GET() {
   // ── Expenses waiting for approval ───────────────────────────────────────────
   if (actor.can('expenses.approve')) {
     const submitted = await prisma.expense.findMany({
-      where: { merchantId, status: 'SUBMITTED' }, select: { id: true }, take: 200,
+      where: { merchantId, status: 'SUBMITTED', userId: { not: actor.userId } }, select: { id: true }, take: 200,
     });
     if (submitted.length) {
       items.push({

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getActor, hasPermission } from '@/lib/auth';
+import { getActor } from '@/lib/auth';
 import { canActOnExpense } from '@/lib/expense-guard';
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -9,7 +9,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   const { action, comment, paymentMethod, paymentReference } = await request.json();
 
-  console.log('action:', action, 'comment:', comment, 'paymentMethod:', paymentMethod, 'paymentReference:', paymentReference);
 
   const expense = await prisma.expense.findFirst({
     where: { id: (await params).id, merchantId: actor.merchantId },
@@ -33,7 +32,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }
 
     case 'approve': {
-      if (!(await hasPermission('expense.approve'))) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       if (expense.status !== 'SUBMITTED')
         return NextResponse.json({ error: 'Only SUBMITTED expenses can be approved' }, { status: 400 });
 
@@ -56,7 +54,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }
 
     case 'reject': {
-      if (!(await hasPermission('expense.approve'))) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       if (!['SUBMITTED', 'APPROVED'].includes(expense.status))
         return NextResponse.json({ error: 'Cannot reject this expense' }, { status: 400 });
 
@@ -79,7 +76,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }
 
     case 'pay': {
-      if (!(await hasPermission('expense.pay'))) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       if (expense.status !== 'APPROVED')
         return NextResponse.json({ error: 'Only APPROVED expenses can be marked as paid' }, { status: 400 });
       if (!paymentMethod)
@@ -99,7 +95,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }
 
     case 'void': {
-      if (!(await hasPermission('expense.void'))) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       if (expense.status === 'PAID')
         return NextResponse.json({ error: 'Cannot void a paid expense' }, { status: 400 });
 

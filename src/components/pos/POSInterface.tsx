@@ -23,6 +23,7 @@ import { usePOSStore } from '@/lib/stores/pos-store';
 import { useProducts } from '@/lib/hooks/use-products';
 import { useCreateSale } from '@/lib/hooks/use-sales';
 import { formatCurrency } from '@/lib/stock-calculations';
+import { effectiveBagPrice, packSaving } from '@/lib/pack-pricing';
 import { Product } from '@/types';
 import { StoreSwitcher, useResolvedStore } from '../StoreSwitcher';
 import { PaymentModal } from './PaymentModal';
@@ -494,6 +495,11 @@ function ProductCard({ product, onAddToCart }: any) {
           <div className="text-lg font-bold text-blue-600">
             {formatCurrency(product.sellingPrice)} / {product.unit}
           </div>
+          {Number(product.packSize) > 0 && !product.isService && (
+            <div className="text-xs font-medium text-gray-600">
+              {formatCurrency(effectiveBagPrice(product) ?? 0)} / {Number(product.packSize)} {product.unit} {product.packLabel || 'bag'}
+            </div>
+          )}
           <div className="text-xs text-gray-500 mt-1">
             {(Number(product.currentStock) === 0 && !product.isService) ? (
               <span className="text-red-600 font-medium">Out of Stock</span>
@@ -531,6 +537,12 @@ function CartItemCard({ item, onUpdateQuantity, onRemove }: any) {
           <p className="text-xs text-gray-500 mt-0.5">
             {formatCurrency(item.unitPrice)} / {item.unit}
           </p>
+          {(() => {
+            const saved = packSaving(item.quantity, Number(item.unitPrice), { sellingPrice: Number(item.sellingPrice ?? item.unitPrice), packSize: item.packSize, packPrice: item.packPrice });
+            return saved > 0 ? (
+              <p className="text-xs text-emerald-600 mt-0.5">Bag price applied: saves {formatCurrency(saved)}</p>
+            ) : null;
+          })()}
         </div>
         <button
           onClick={() => onRemove(item.productId)}
@@ -562,6 +574,14 @@ function CartItemCard({ item, onUpdateQuantity, onRemove }: any) {
           >
             <Plus className="w-4 h-4" />
           </button>
+          {Number(item.packSize) > 0 && (
+            <button
+              onClick={() => handleQuantityChange(item.quantity + Number(item.packSize))}
+              className="h-7 px-2 rounded bg-emerald-100 text-emerald-700 hover:bg-emerald-200 text-xs font-medium"
+            >
+              +{Number(item.packSize)} {item.unit}
+            </button>
+          )}
         </div>
         <div className="font-bold text-gray-900">
           {formatCurrency(item.subtotal)}

@@ -34,6 +34,9 @@ interface FormData {
   isActive: boolean;
   showOnStorefront: boolean;
   isService: boolean;
+  packSize: string;
+  packLabel: string;
+  packPrice: string;
 }
 
 const UNITS = ['pcs', 'kg', 'g', 'l', 'ml', 'm', 'cm', 'box', 'pack', 'bottle'];
@@ -70,7 +73,10 @@ export default function AddProductPage() {
     description: product?.description || '',
     isActive: product?.isActive !== undefined ? product.isActive : true,
     showOnStorefront: product?.showOnStorefront !== undefined ? product.showOnStorefront : true,
-    isService: product?.isService !== undefined ? product.isService : false
+    isService: product?.isService !== undefined ? product.isService : false,
+    packSize: product?.packSize ? String(Number(product.packSize)) : '',
+    packLabel: product?.packLabel || 'bag',
+    packPrice: product?.packPrice ? String(Number(product.packPrice)) : '',
   });
 
   const [showMarginWarning, setShowMarginWarning] = useState(false);
@@ -91,6 +97,9 @@ export default function AddProductPage() {
         isActive: product?.isActive !== undefined ? product.isActive : true,
         showOnStorefront: product?.showOnStorefront !== undefined ? product.showOnStorefront : true,
         isService: product?.isService ?? false,
+        packSize: product?.packSize ? String(Number(product.packSize)) : '',
+        packLabel: product?.packLabel || 'bag',
+        packPrice: product?.packPrice ? String(Number(product.packPrice)) : '',
       }));
     }
 
@@ -198,6 +207,9 @@ export default function AddProductPage() {
       showOnStorefront: formData.showOnStorefront,
       updatedAt: new Date().toISOString(),
       isService: formData.isService,
+      packSize: parseFloat(formData.packSize) > 0 ? parseFloat(formData.packSize) : null,
+      packLabel: parseFloat(formData.packSize) > 0 ? (formData.packLabel.trim() || 'bag') : null,
+      packPrice: parseFloat(formData.packSize) > 0 && parseFloat(formData.packPrice) > 0 ? parseFloat(formData.packPrice) : null,
       ...(isNew ? { createdAt: new Date().toISOString() } : {}),
       ...(isNew && imageLinkResult && 'url' in imageLinkResult ? { imageUrl: imageLinkResult.url } : {}),
     };
@@ -585,6 +597,52 @@ export default function AddProductPage() {
                     </p>
                   )}
                 </div>
+
+                {/* Bag / pack size (optional) */}
+                {!formData.isService && (
+                <div className="space-y-2 md:col-span-2">
+                  <label className="block text-sm font-medium text-gray-700">
+                    Bag / pack size <span className="text-gray-400 font-normal">(optional)</span>
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="number" min="0" step="any" inputMode="decimal"
+                      value={formData.packSize}
+                      onChange={(e) => handleChange('packSize', e.target.value)}
+                      placeholder={`e.g. 25 (${formData.unit} per bag)`}
+                      className="w-full px-4 py-2 text-gray-900 placeholder-gray-400 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                    <input
+                      value={formData.packLabel}
+                      onChange={(e) => handleChange('packLabel', e.target.value)}
+                      placeholder="bag"
+                      className="w-28 px-4 py-2 text-gray-900 placeholder-gray-400 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  {parseFloat(formData.packSize) > 0 && (
+                    <div className="space-y-1">
+                      <label className="block text-sm font-medium text-gray-700">
+                        Price per {formData.packLabel || 'bag'} <span className="text-gray-400 font-normal">(optional, leave empty to use {formData.unit} price x size)</span>
+                      </label>
+                      <input
+                        type="number" min="0" step="any" inputMode="decimal"
+                        value={formData.packPrice}
+                        onChange={(e) => handleChange('packPrice', e.target.value)}
+                        placeholder={sellingPrice > 0 ? String(sellingPrice * parseFloat(formData.packSize)) : 'e.g. 3000'}
+                        className="w-full px-4 py-2 text-gray-900 placeholder-gray-400 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      />
+                      {sellingPrice > 0 && (
+                        <p className="text-xs text-gray-500">
+                          Shop and POS charge {formatCurrency(parseFloat(formData.packPrice) > 0 ? parseFloat(formData.packPrice) : sellingPrice * parseFloat(formData.packSize))} per full {parseFloat(formData.packSize)} {formData.unit} {formData.packLabel || 'bag'}; anything left over is charged {formatCurrency(sellingPrice)} per {formData.unit}.
+                        </p>
+                      )}
+                      {parseFloat(formData.packPrice) > sellingPrice * parseFloat(formData.packSize) && (
+                        <p className="text-xs text-amber-600">This is higher than {formData.unit} price x size, so it will be ignored. Bag prices only apply when cheaper.</p>
+                      )}
+                    </div>
+                  )}
+                </div>
+                )}
               </div>
             </div>
 

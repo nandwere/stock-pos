@@ -151,19 +151,19 @@ export default function ExpenseDetailPage() {
 
         {/* Action buttons */}
         <div className="flex gap-2">
-          {['DRAFT', 'REJECTED'].includes(expense.status) && (
+          {['DRAFT', 'REJECTED'].includes(expense.status) && expense.can?.edit && (
             <Link href={`/expenses/${expense.id}/edit`}>
               <Button variant="outline">
                 <Edit className="w-3.5 h-3.5 mr-1.5" />Edit
               </Button>
             </Link>
           )}
-          {expense.status === 'DRAFT' && (
+          {expense.status === 'DRAFT' && expense.can?.submit && (
             <Button onClick={() => action({ id: expense.id, action: 'submit' })} disabled={isPending}>
               <Send className="w-3.5 h-3.5 mr-1.5" />Submit for Approval
             </Button>
           )}
-          {expense.status === 'SUBMITTED' && (
+          {expense.status === 'SUBMITTED' && expense.can?.approve && (
             <>
               <Button className="bg-teal-600 hover:bg-teal-700"
                 onClick={() => setModal('approve')} disabled={isPending}>
@@ -175,13 +175,13 @@ export default function ExpenseDetailPage() {
               </Button>
             </>
           )}
-          {expense.status === 'APPROVED' && (
+          {expense.status === 'APPROVED' && expense.can?.pay && (
             <Button className="bg-green-600 hover:bg-green-700"
               onClick={() => setModal('pay')} disabled={isPending}>
               <Wallet className="w-3.5 h-3.5 mr-1.5" />Mark as Paid
             </Button>
           )}
-          {!['PAID', 'VOIDED'].includes(expense.status) && (
+          {!['PAID', 'VOIDED'].includes(expense.status) && expense.can?.void && (
             <Button variant="outline" className="text-gray-400 hover:text-red-500"
               onClick={() => action({ id: expense.id, action: 'void' })} disabled={isPending}>
               <Ban className="w-3.5 h-3.5 mr-1.5" />Void
@@ -189,6 +189,12 @@ export default function ExpenseDetailPage() {
           )}
         </div>
       </div>
+
+      {expense.status === 'SUBMITTED' && expense.can?.isOwn && (
+        <div className="bg-amber-50 border border-amber-200 text-amber-800 text-sm rounded-xl px-4 py-3">
+          Waiting for review. Another approver has to approve or reject this expense.
+        </div>
+      )}
 
       {/* Overdue warning */}
       {isOverdue && (

@@ -53,6 +53,9 @@ export default async function StorefrontPage({ params }: { params: Promise<{ slu
         isService: true,
         imageUrl: true,
         imagePublicId: true,
+        packSize: true,
+        packLabel: true,
+        packPrice: true,
       },
       orderBy: { name: 'asc' },
     }),
@@ -89,6 +92,8 @@ export default async function StorefrontPage({ params }: { params: Promise<{ slu
         ...p,
         sellingPrice: Number(p.sellingPrice),
         currentStock: Number(p.currentStock),
+        packSize: p.packSize != null ? Number(p.packSize) : null,
+        packPrice: p.packPrice != null ? Number(p.packPrice) : null,
       }))}
     />
   );

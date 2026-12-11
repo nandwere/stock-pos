@@ -55,12 +55,13 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
       categoryId: true,
       showOnStorefront: true,
       isService: true,
+      packSize: true,
+      packLabel: true,
+      packPrice: true,
       category: { select: { id: true, name: true } },
     },
     orderBy: { name: 'asc' },
   });
-
-  console.log('products', products);
 
   const categories = await prisma.category.findMany({
     where: { merchantId: merchant.id },

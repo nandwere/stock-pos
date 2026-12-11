@@ -1,6 +1,7 @@
 // lib/stores/pos-store.ts
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { lineTotal } from '@/lib/pack-pricing';
 
 interface CartItem {
   id: string;
@@ -14,7 +15,13 @@ interface CartItem {
   currentStock: number;
   unit: string;
   isService?: boolean; // Optional property to indicate if the item is a service
+  packSize?: number | null;
+  packPrice?: number | null;
 }
+
+// Line total with the bag price applied (only while the line is at the product's current unit price).
+const priced = (item: Pick<CartItem, 'unitPrice' | 'sellingPrice' | 'packSize' | 'packPrice'>, quantity: number) =>
+  lineTotal(quantity, Number(item.unitPrice), { sellingPrice: Number(item.sellingPrice ?? item.unitPrice), packSize: item.packSize, packPrice: item.packPrice });
 
 interface POSStore {
   cart: CartItem[];
@@ -62,8 +69,11 @@ export const usePOSStore = create<POSStore>()(
             isService: i.product.isService,
             currentStock: Number(i.product.currentStock), // fresh stock, not a snapshot
             unitPrice: Number(i.unitPrice),               // the price agreed when drafted
+            sellingPrice: Number(i.product.sellingPrice ?? i.unitPrice), // bag price only applies if these match
+            packSize: i.product.packSize != null ? Number(i.product.packSize) : null,
+            packPrice: i.product.packPrice != null ? Number(i.product.packPrice) : null,
             quantity: Number(i.quantity),
-            subtotal: Number(i.quantity) * Number(i.unitPrice),
+            subtotal: priced({ unitPrice: Number(i.unitPrice), sellingPrice: Number(i.product.sellingPrice ?? i.unitPrice), packSize: i.product.packSize != null ? Number(i.product.packSize) : null, packPrice: i.product.packPrice != null ? Number(i.product.packPrice) : null }, Number(i.quantity)),
           })),
         }),
       addToCart: (product) => {
@@ -78,7 +88,7 @@ export const usePOSStore = create<POSStore>()(
                 ? {
                   ...item,
                   quantity: item.quantity + 1,
-                  subtotal: (item.quantity + 1) * item.unitPrice
+                  subtotal: priced(item, item.quantity + 1)
                 }
                 : item
             )
@@ -99,7 +109,9 @@ export const usePOSStore = create<POSStore>()(
                 subtotal: product.sellingPrice,
                 currentStock: product.currentStock,
                 unit: product.unit,
-                isService: product.isService
+                isService: product.isService,
+                packSize: product.packSize != null ? Number(product.packSize) : null,
+                packPrice: product.packPrice != null ? Number(product.packPrice) : null,
               }
             ]
           });
@@ -124,7 +136,7 @@ export const usePOSStore = create<POSStore>()(
               ? {
                 ...item,
                 quantity,
-                subtotal: quantity * item.unitPrice
+                subtotal: priced(item, quantity)
               }
               : item
           )

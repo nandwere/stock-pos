@@ -20,6 +20,8 @@ const WANTED: Record<string, [string, P[]]> = {
   ]],
   expenses: ['Expenses', [
     ['expenses.categories', 'Manage expense categories', M],
+    ['expenses.pay', 'Mark approved expenses as paid', []],
+    ['expenses.void', 'Void expenses', []],
   ]],
   admin: ['Administration', [
     ['billing.manage', 'Manage plan payments', [], true],

@@ -63,6 +63,7 @@ export async function GET(
 const EDITABLE = [
   'name', 'description', 'sku', 'barcode', 'categoryId', 'costPrice', 'sellingPrice', 'reorderLevel',
   'unit', 'isActive', 'showOnStorefront', 'isService', 'imageUrl', 'imagePublicId', 'supplierId',
+  'packSize', 'packLabel', 'packPrice',
 ] as const;
 
 export async function PUT(
@@ -87,6 +88,17 @@ export async function PUT(
 
     const fields: Record<string, unknown> = {};
     for (const k of EDITABLE) if (k in body) fields[k] = body[k];
+    if ('packPrice' in fields) {
+      const n = Number(fields.packPrice);
+      fields.packPrice = Number.isFinite(n) && n > 0 ? n : null;
+    }
+    // Empty / zero pack size means "no bag size": store null, not 0 or an empty string.
+    if ('packSize' in fields) {
+      const n = Number(fields.packSize);
+      fields.packSize = Number.isFinite(n) && n > 0 ? n : null;
+      if (fields.packSize == null) { fields.packLabel = null; fields.packPrice = null; }
+      else if (typeof fields.packLabel === 'string') fields.packLabel = fields.packLabel.trim() || null;
+    }
 
     // A category from another merchant must not be attachable.
     if (fields.categoryId) {

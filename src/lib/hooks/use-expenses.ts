@@ -1,6 +1,15 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
+// Surface the server's message (403 / 409 reasons) instead of a generic failure.
+async function parseResponse(response: Response, fallback = 'Request failed') {
+    if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        throw new Error(body?.error ?? fallback);
+    }
+    return response.status === 204 ? null : response.json();
+}
+
 export interface Expense {
     id: string;
     expenseNumber: string;
@@ -28,6 +37,7 @@ export interface Expense {
     items?: ExpenseItem[];
     approvals?: ExpenseApproval[];
     createdAt: string;
+    can?: { edit: boolean; submit: boolean; approve: boolean; pay: boolean; void: boolean; isOwn: boolean };
 }
 
 export interface ExpenseItem {
@@ -61,8 +71,7 @@ export function useExpenses(params?: Record<string, any>) {
         queryKey: ['expenses', params],
         queryFn: async () => {
             const response = await fetch(`/api/expenses`);
-            if (!response.ok) throw new Error('Failed to fetch expense actions');
-            return await response.json();
+            return parseResponse(response);
         },
         staleTime: 30_000,
     });
@@ -74,8 +83,7 @@ export function useExpense(id: string) {
         queryKey: ['expenses', id],
         queryFn: async () => {
             const response = await fetch(`/api/expenses/${id}`);
-            if (!response.ok) throw new Error('Failed to fetch expense actions');
-            return await response.json();
+            return parseResponse(response);
         },
         enabled: !!id,
     });
@@ -87,8 +95,7 @@ export function useExpenseSummary(params?: Record<string, any>) {
         queryKey: ['expenses-summary', params],
         queryFn: async () => {
             const response = await fetch(`/api/expenses/summary`);
-            if (!response.ok) throw new Error('Failed to fetch expense actions');
-            return await response.json();
+            return parseResponse(response);
         },
         staleTime: 60_000,
     });
@@ -100,8 +107,7 @@ export function useExpenseCategories() {
         queryKey: ['expense-categories'],
         queryFn: async () => {
             const response = await fetch(`/api/expenses/categories`);
-            if (!response.ok) throw new Error('Failed to fetch expense actions');
-            return await response.json();
+            return parseResponse(response);
         },
         staleTime: 300_000,
     });
@@ -112,8 +118,7 @@ export function useSeedExpenseCategories() {
     return useMutation({
         mutationFn: async () => {
             const response = await fetch(`/api/expenses`, { method: 'PUT' });
-            if (!response.ok) throw new Error('Failed to fetch expense actions');
-            return await response.json();
+            return parseResponse(response);
         },
         onSuccess: () => {
             qc.invalidateQueries({ queryKey: ['expense-categories'] });
@@ -127,16 +132,15 @@ export function useCreateExpense() {
     const qc = useQueryClient();
     return useMutation({
         mutationFn: async (data: any) => {
-            const response = await fetch(`/api/expenses`, { method: 'POST', body: JSON.stringify(data) });
-            if (!response.ok) throw new Error('Failed to fetch expense actions');
-            return await response.json();
+            const response = await fetch(`/api/expenses`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+            return parseResponse(response);
         },
         onSuccess: () => {
             qc.invalidateQueries({ queryKey: ['expenses'] });
             qc.invalidateQueries({ queryKey: ['expenses-summary'] });
             toast.success('Expense created');
         },
-        onError: (err: any) => toast.error(err.response?.data?.error ?? 'Failed to create expense'),
+        onError: (err: any) => toast.error(err.message || 'Failed to create expense'),
     });
 }
 
@@ -145,16 +149,15 @@ export function useUpdateExpense() {
     const qc = useQueryClient();
     return useMutation({
         mutationFn: async ({ id, ...data }: any) => {
-            const response = await fetch(`/api/expenses/${id}`, { method: 'PATCH', body: JSON.stringify(data) });
-            if (!response.ok) throw new Error('Failed to fetch expense actions');
-            return await response.json();
+            const response = await fetch(`/api/expenses/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+            return parseResponse(response);
         },
         onSuccess: (_, vars) => {
             qc.invalidateQueries({ queryKey: ['expenses'] });
             qc.invalidateQueries({ queryKey: ['expenses', vars.id] });
             toast.success('Expense updated');
         },
-        onError: (err: any) => toast.error(err.response?.data?.error ?? 'Failed to update expense'),
+        onError: (err: any) => toast.error(err.message || 'Failed to update expense'),
     });
 }
 
@@ -164,15 +167,14 @@ export function useDeleteExpense() {
     return useMutation({
         mutationFn: async (id: string) => {
             const response = await fetch(`/api/expenses/${id}`, { method: 'DELETE' });
-            if (!response.ok) throw new Error('Failed to fetch expense actions');
-            return await response.json();
+            return parseResponse(response);
         },
         onSuccess: () => {
             qc.invalidateQueries({ queryKey: ['expenses'] });
             qc.invalidateQueries({ queryKey: ['expenses-summary'] });
             toast.success('Expense deleted');
         },
-        onError: (err: any) => toast.error(err.response?.data?.error ?? 'Failed to delete expense'),
+        onError: (err: any) => toast.error(err.message || 'Failed to delete expense'),
     });
 }
 
@@ -192,8 +194,7 @@ export function useExpenseAction() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(data),
             });
-            if (!response.ok) throw new Error('Failed to fetch expense actions');
-            return await response.json();
+            return parseResponse(response);
         },
         onSuccess: (_, vars) => {
             qc.invalidateQueries({ queryKey: ['expenses'] });
@@ -201,6 +202,6 @@ export function useExpenseAction() {
             qc.invalidateQueries({ queryKey: ['expenses-summary'] });
             toast.success('Expense updated');
         },
-        onError: (err: any) => toast.error(err.response?.data?.error ?? 'Action failed'),
+        onError: (err: any) => toast.error(err.message || 'Action failed'),
     });        
 }

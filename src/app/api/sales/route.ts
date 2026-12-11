@@ -1,3 +1,4 @@
+import { packSaving } from '@/lib/pack-pricing';
 import { NextRequest, NextResponse } from 'next/server';
 import { addDays, isYmd, zonedDayStart } from '@/lib/reports/dates';
 import { prisma } from '@/lib/prisma';
@@ -97,7 +98,7 @@ export async function POST(request: NextRequest) {
 
     const products = await prisma.product.findMany({
       where: { id: { in: items.map((i: any) => i.productId) }, merchantId },
-      select: { id: true, name: true, costPrice: true, isService: true },
+      select: { id: true, name: true, costPrice: true, isService: true, sellingPrice: true, packSize: true, packPrice: true },
     });
     const productById = new Map(products.map(p => [p.id, p]));
 
@@ -110,7 +111,11 @@ export async function POST(request: NextRequest) {
     const lineItems = items.map((item: any) => {
       const product = productById.get(item.productId)!;
       const gross = round3(item.quantity * item.unitPrice);
-      const discount = round3(item.discount ?? 0);
+      // Bag price: computed here from the product, never trusted from the client. Shows up as line discount.
+      const bagSaving = packSaving(item.quantity, item.unitPrice, {
+        sellingPrice: Number(product.sellingPrice), packSize: product.packSize?.toString(), packPrice: product.packPrice?.toString(),
+      });
+      const discount = round3((item.discount ?? 0) + bagSaving);
       const net = round3(gross - discount);
 
       return {

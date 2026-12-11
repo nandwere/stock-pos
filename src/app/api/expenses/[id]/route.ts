@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getActor, getSession } from '@/lib/auth';
+import { getActor } from '@/lib/auth';
 import { bad } from '../route';
 import { canActOnExpense } from '@/lib/expense-guard';
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const actor = await getActor();
   if (!actor) return bad('Unauthorized', 401);
-  if (!actor.can('expenses.create')) return bad('Forbidden', 403);
+  if (!actor.can('expenses.view') && !actor.can('expenses.create')) return bad('Forbidden', 403);
 
   const expense = await prisma.expense.findFirst({
     where: { id: (await params).id, merchantId: actor.merchantId },
@@ -27,7 +27,16 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const verdict = canActOnExpense(actor, 'view', { userId: expense.userId, status: expense.status });
   if (!verdict.ok) return NextResponse.json({ error: verdict.error }, { status: verdict.status });
 
-  return NextResponse.json(expense);
+  // What THIS viewer may do, so the page only offers buttons that will work.
+  const can = {
+    edit: canActOnExpense(actor, 'edit', expense).ok,
+    submit: canActOnExpense(actor, 'submit', expense).ok,
+    approve: canActOnExpense(actor, 'approve', expense).ok,
+    pay: canActOnExpense(actor, 'pay', expense).ok,
+    void: canActOnExpense(actor, 'void', expense).ok,
+    isOwn: expense.userId === actor.userId,
+  };
+  return NextResponse.json({ ...expense, can });
 }
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -79,16 +88,17 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 }
 
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const actor = await getActor();
+  if (!actor) return bad('Unauthorized', 401);
 
   const expense = await prisma.expense.findFirst({
-    where: { id: (await params).id, merchantId: session.merchantId },
+    where: { id: (await params).id, merchantId: actor.merchantId },
   });
   if (!expense) return NextResponse.json({ error: 'Expense not found' }, { status: 404 });
-  if (expense.status === 'PAID')
-    return NextResponse.json({ error: 'Cannot delete a paid expense' }, { status: 400 });
 
-  await prisma.expense.delete({ where: { id: (await params).id } });
+  const verdict = canActOnExpense(actor, 'delete', expense);
+  if (!verdict.ok) return NextResponse.json({ error: verdict.error }, { status: verdict.status });
+
+  await prisma.expense.delete({ where: { id: expense.id } });
   return new NextResponse(null, { status: 204 });
 }

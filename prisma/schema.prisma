@@ -268,6 +268,12 @@ model Product {
   imageUrl          String?
   imagePublicId     String?
   showOnStorefront  Boolean   @default(true)
+  // Optional bag/pack size in `unit`s, e.g. rice sold per kg with packSize 25 and packLabel "bag".
+  // The shop listing then also shows the price per bag (sellingPrice x packSize).
+  packSize          Decimal?  @db.Decimal(10, 3)
+  // Optional price of one full pack. Unset = pack price is just packSize x sellingPrice.
+  packPrice         Decimal?  @db.Decimal(10, 3)
+  packLabel         String?
 
   merchant    Merchant          @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   category    Category          @relation(fields: [categoryId], references: [id])
