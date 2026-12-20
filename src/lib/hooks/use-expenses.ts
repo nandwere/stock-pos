@@ -188,6 +188,7 @@ export function useExpenseAction() {
             comment?: string;
             paymentMethod?: string;
             paymentReference?: string;
+            storeId?: string;
         }) => {
             const response = await fetch(`/api/expenses/${id}/actions`, {
                 method: 'POST',

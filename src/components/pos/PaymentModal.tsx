@@ -5,10 +5,12 @@ import { useEffect, useState } from 'react';
 import { Banknote, CreditCard, Smartphone, Receipt, X, Gift } from 'lucide-react';
 import { formatCurrency } from '@/lib/stock-calculations';
 import { useLoyaltyLookup } from '@/lib/hooks/use-loyalty-lookup';
+import { StkPrompt, startPosStk, pollStk, type StkView } from '@/components/payments/StkPrompt';
+import { useStkAvailability } from '@/lib/hooks/use-stk';
 
 const round3 = (n: number) => Math.round(n * 1000) / 1000;
 
-export function PaymentModal({ total, onClose, onComplete }: any) {
+export function PaymentModal({ total, storeId, onClose, onComplete }: any) {
   const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'CREDIT' | 'MOBILE_MONEY'>('CASH');
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
@@ -16,6 +18,9 @@ export function PaymentModal({ total, onClose, onComplete }: any) {
   const [redeem, setRedeem] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const isCredit = paymentMethod === 'CREDIT';
+  const [stkPaid, setStkPaid] = useState<StkView | null>(null);   // a confirmed STK Push for this sale
+  const { data: stkAvail } = useStkAvailability();
+  const showStk = paymentMethod === 'MOBILE_MONEY' && !!stkAvail?.available;
 
   const phoneValid = /^\+?\d{7,15}$/.test(customerPhone.trim());
 
@@ -42,9 +47,13 @@ export function PaymentModal({ total, onClose, onComplete }: any) {
 
   // ── Validation ────────────────────────────────────────────────────────────
   const creditFieldsValid = !isCredit || (customerName.trim().length > 0 && phoneValid && dueDate.length > 0);
-  const amountValid = isCredit ? parseFloat(amountPaid || '0') >= 0 : parseFloat(amountPaid || '0') >= due;
-  const change = Math.max(0, parseFloat(amountPaid || '0') - due);
-  const canComplete = amountValid && creditFieldsValid && redeemValid && !submitting;
+  // The prompt is whole shillings, so it may be up to KES 1 above the total (rounded up) but never below it.
+  // If the total changes after the customer has paid (e.g. points redeemed afterwards), the sale cannot be recorded against it.
+  const stkMatches = !!stkPaid && stkPaid.amount >= due - 1e-9 && stkPaid.amount - due < 1;
+  const stkMismatch = !!stkPaid && !stkMatches;
+  const amountValid = stkMatches || (isCredit ? parseFloat(amountPaid || '0') >= 0 : parseFloat(amountPaid || '0') >= due);
+  const change = stkMatches ? 0 : Math.max(0, parseFloat(amountPaid || '0') - due);
+  const canComplete = amountValid && !stkMismatch && creditFieldsValid && redeemValid && !submitting;
 
   const handleComplete = async () => {
     if (submitting) return;
@@ -52,8 +61,9 @@ export function PaymentModal({ total, onClose, onComplete }: any) {
     try {
       await onComplete({
         paymentMethod,
-        amountPaid: parseFloat(amountPaid),
+        amountPaid: stkMatches ? due : parseFloat(amountPaid),
         change,
+        ...(stkMatches && showStk && { stkPaymentId: stkPaid!.id }),
         customerName: customerName || undefined,
         ...(phoneValid && { customerPhone: customerPhone.trim() }),
         ...(isCredit && { dueDate }),
@@ -99,7 +109,7 @@ export function PaymentModal({ total, onClose, onComplete }: any) {
                 { value: 'CREDIT', icon: CreditCard, label: 'Credit' },
                 { value: 'MOBILE_MONEY', icon: Smartphone, label: 'M-Pesa' },
               ].map(({ value, icon: Icon, label }) => (
-                <button key={value} onClick={() => !submitting && setPaymentMethod(value as any)} disabled={submitting}
+                <button key={value} onClick={() => !submitting && !stkPaid && setPaymentMethod(value as any)} disabled={submitting || !!stkPaid}
                   className={`p-3 border rounded-lg flex flex-col items-center gap-2 transition-colors disabled:opacity-50 ${paymentMethod === value ? 'border-blue-600 bg-blue-50' : 'border-gray-300 hover:border-gray-400'}`}>
                   <Icon className="w-6 h-6" />
                   <span className="text-sm font-medium">{label}</span>
@@ -108,7 +118,26 @@ export function PaymentModal({ total, onClose, onComplete }: any) {
             </div>
           </div>
 
-          <div>
+          {showStk && (
+            <>
+              <StkPrompt
+                amount={due}
+                defaultPhone={customerPhone}
+                disabled={submitting || due <= 0}
+                start={(phone) => startPosStk({ purpose: 'SALE', amount: due, phone, storeId })}
+                poll={pollStk}
+                onPaid={setStkPaid}
+              />
+              {stkMismatch && (
+                <div className="rounded-lg bg-red-50 border border-red-200 p-3 text-sm text-red-700">
+                  The customer paid KES {stkPaid!.amount.toLocaleString()}, but the amount due is now {formatCurrency(due)}.
+                  Put the total back (for example, remove the points redemption) or refund the customer, then complete the sale.
+                </div>
+              )}
+            </>
+          )}
+
+          <div className={stkMatches ? 'hidden' : undefined}>
             <label className="block text-sm font-medium text-gray-700 mb-2">
               Amount Tendered {isCredit && <span className="text-gray-400 font-normal">(deposit, optional)</span>}
             </label>
@@ -119,7 +148,7 @@ export function PaymentModal({ total, onClose, onComplete }: any) {
               step="0.01" min={0} max={isCredit ? due : undefined} />
           </div>
           <button type="button" onClick={() => setAmountPaid(String(due))} disabled={submitting}
-            className="mt-2 text-sm text-blue-600 hover:underline">
+            className={`mt-2 text-sm text-blue-600 hover:underline ${stkMatches ? 'hidden' : ''}`}>
             Exact amount
           </button>
 
@@ -178,7 +207,7 @@ export function PaymentModal({ total, onClose, onComplete }: any) {
                     </label>
                     <div className="flex gap-2">
                       <input type="number" min={0} max={maxPts} value={redeem} onChange={e => setRedeem(e.target.value)}
-                        disabled={submitting} placeholder="0"
+                        disabled={submitting || !!stkPaid} placeholder="0"
                         className={`${field} ${redeem && !redeemValid ? 'border-red-400' : ''}`} />
                       <button type="button" onClick={() => setRedeem(String(maxPts))} disabled={submitting}
                         className="px-3 border border-purple-300 text-purple-700 rounded-lg text-sm font-medium hover:bg-purple-100 whitespace-nowrap">

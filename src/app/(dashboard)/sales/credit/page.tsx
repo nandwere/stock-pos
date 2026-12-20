@@ -3,6 +3,8 @@
 import Link from 'next/link';
 import { formatCurrency } from '@/lib/utils';
 import { useEffect, useState } from 'react';
+import { StkPrompt, startPosStk, pollStk, type StkView } from '@/components/payments/StkPrompt';
+import { useStkAvailability } from '@/lib/hooks/use-stk';
 
 
 type Payment = {
@@ -265,10 +267,13 @@ function RepayModal({ sale, onClose, onComplete }: { sale: CreditSale; onClose: 
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [stkPaid, setStkPaid] = useState<StkView | null>(null);   // a confirmed STK Push waiting to be recorded
+  const { data: stkAvail } = useStkAvailability();
 
   const readOnly = sale.isSettled;
   const parsed = parseFloat(amount || '0');
   const canSubmit = !readOnly && parsed > 0 && parsed <= sale.balance && !submitting;
+  const showStk = method === 'MOBILE_MONEY' && !!stkAvail?.available;
 
   const handleSubmit = async () => {
     if (!canSubmit) return;
@@ -281,7 +286,8 @@ function RepayModal({ sale, onClose, onComplete }: { sale: CreditSale; onClose: 
         body: JSON.stringify({
           amount: parsed,
           method,
-          reference: method === 'MOBILE_MONEY' || method === 'CARD' ? reference : undefined,
+          stkPaymentId: showStk && stkPaid ? stkPaid.id : undefined,
+          reference: !stkPaid && (method === 'MOBILE_MONEY' || method === 'CARD') ? reference : undefined,
           notes: notes || undefined,
         }),
       });
@@ -311,7 +317,7 @@ function RepayModal({ sale, onClose, onComplete }: { sale: CreditSale; onClose: 
                 type="number"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
-                disabled={submitting}
+                disabled={submitting || !!stkPaid}
                 max={sale.balance}
                 min={0}
                 step="0.01"
@@ -321,7 +327,7 @@ function RepayModal({ sale, onClose, onComplete }: { sale: CreditSale; onClose: 
               <button
                 type="button"
                 onClick={() => setAmount(String(sale.balance))}
-                disabled={submitting}
+                disabled={submitting || !!stkPaid}
                 className="px-3 py-2 border rounded-lg text-sm whitespace-nowrap"
               >
                 Full balance
@@ -334,7 +340,7 @@ function RepayModal({ sale, onClose, onComplete }: { sale: CreditSale; onClose: 
                   key={m}
                   type="button"
                   onClick={() => setMethod(m)}
-                  disabled={submitting}
+                  disabled={submitting || !!stkPaid}
                   className={`py-2 rounded-lg border text-sm font-medium ${method === m ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-gray-300'
                     }`}
                 >
@@ -343,12 +349,22 @@ function RepayModal({ sale, onClose, onComplete }: { sale: CreditSale; onClose: 
               ))}
             </div>
 
-            {method !== 'CASH' && (
+            {showStk && (
+              <StkPrompt
+                amount={parsed}
+                disabled={submitting || !(parsed > 0 && parsed <= sale.balance)}
+                start={(phone) => startPosStk({ purpose: 'REPAYMENT', saleId: sale.id, amount: parsed, phone })}
+                poll={pollStk}
+                onPaid={setStkPaid}
+              />
+            )}
+
+            {method !== 'CASH' && !stkPaid && (
               <input
                 value={reference}
                 onChange={(e) => setReference(e.target.value)}
                 disabled={submitting}
-                placeholder={method === 'MOBILE_MONEY' ? 'M-Pesa code (e.g. SKL4X7Y2AB)' : 'Reference'}
+                placeholder={method === 'MOBILE_MONEY' ? (showStk ? 'Or enter the M-Pesa code manually' : 'M-Pesa code (e.g. SKL4X7Y2AB)') : 'Reference'}
                 className="w-full px-4 py-2 border rounded-lg text-base uppercase"
               />
             )}

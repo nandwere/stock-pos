@@ -183,6 +183,8 @@ model Merchant {
   stockMovements StockMovement[]
   priceHistory   PriceHistory[]
   salePayments SalePayment[]
+  stkPayments  StkPayment[]
+  mpesaConfig  MerchantMpesa?
   roles Role[]
   stores              Store[]
   customers           Customer[]
@@ -588,6 +590,9 @@ model Expense {
   paidAt           DateTime?
   paymentMethod    PaymentMethod?
   paymentReference String?
+  // Which store's till paid it. Required when a CASH expense is marked paid, so the float session
+  // for that store can subtract it from the expected drawer cash.
+  storeId          String?
   receiptUrl       String?
   notes            String?
   isRecurring      Boolean        @default(false)
@@ -600,6 +605,7 @@ model Expense {
   user      User              @relation(fields: [userId], references: [id])
   supplier  Supplier?         @relation(fields: [supplierId], references: [id])
   category  ExpenseCategory?  @relation(fields: [categoryId], references: [id])
+  store     Store?            @relation(fields: [storeId], references: [id])
   approvals ExpenseApproval[]
   items     ExpenseItem[]
 
@@ -610,6 +616,7 @@ model Expense {
   @@index([merchantId, categoryId])
   @@index([merchantId, expenseDate])
   @@index([merchantId, type])
+  @@index([merchantId, storeId, paidAt])
 }
 
 model ExpenseItem {
@@ -701,6 +708,10 @@ model Order {
   // Set once a staff member marks the order DELIVERED — how the customer
   // actually paid the driver/rider at the door. Nullable until then.
   paymentMethod PaymentMethod?
+
+  // Set when the customer paid up front with an M-Pesa STK Push at checkout.
+  paidAt     DateTime?
+  paymentRef String? // M-Pesa receipt, e.g. SLK4X7Y2AB
 
   // Soft link to the Sale created on delivery (see stock.ts) — kept as a
   // plain scalar rather than a formal Prisma relation so this patch doesn't
@@ -996,6 +1007,7 @@ model Store {
   shifts         Shift[]
   floatSessions  FloatSession[]
   agentTransactions AgentTransaction[]
+  expenses       Expense[]
   adjustments    StockAdjustment[]
   stockMovements StockMovement[]
   stockCounts StockCount[]
@@ -1129,6 +1141,8 @@ model FloatSession {
   openingFloat Decimal            @db.Decimal(12, 2)
   // Snapshot taken at close so the report never changes afterwards
   cashSales     Decimal?          @db.Decimal(12, 2) // cash taken through the POS during the session
+  cashExpenses  Decimal?          @db.Decimal(12, 2) // cash expenses paid from this store's till during the session
+  stkCollected  Decimal?          @db.Decimal(12, 2) // M-Pesa STK Push receipts for this store (info only: goes to the till/paybill, not the drawer or the agent float)
   expectedCash  Decimal?          @db.Decimal(12, 2)
   expectedFloat Decimal?          @db.Decimal(12, 2)
   closingCash   Decimal?          @db.Decimal(12, 2) // counted
@@ -1172,4 +1186,81 @@ model AgentTransaction {
   @@unique([merchantId, reference])
   @@index([merchantId, sessionId])
   @@index([merchantId, storeId, createdAt])
+}
+
+
+// ─────────────────────────────────────────────
+// M-Pesa STK Push (Daraja)
+// One row per prompt sent to a customer's phone. The callback fills in the outcome.
+//  SALE / REPAYMENT : POS checkout and credit repayments, paid to the MERCHANT's own till/paybill (MerchantMpesa)
+//  ORDER            : storefront checkout, paid to the merchant's till/paybill
+//  INVOICE          : a merchant paying for its plan, paid to the PLATFORM's shortcode (MPESA_* env vars)
+// A SALE/REPAYMENT row is "claimed" by the sale or repayment that uses it (claimedAt), so one payment can never
+// be spent twice.
+// ─────────────────────────────────────────────
+
+enum StkPurpose {
+  SALE
+  REPAYMENT
+  ORDER
+  INVOICE
+}
+
+enum StkStatus {
+  PENDING
+  SUCCESS
+  FAILED    // declined, wrong PIN, insufficient funds, etc.
+  CANCELLED // customer dismissed the prompt
+  TIMEOUT   // no answer
+}
+
+model StkPayment {
+  id                String     @id @default(cuid())
+  merchantId        String     // the merchant the payment belongs to (for INVOICE: the merchant that is paying us)
+  purpose           StkPurpose
+  status            StkStatus  @default(PENDING)
+  amount            Int        // whole KES, as sent to Safaricom
+  phone             String     // 2547XXXXXXXX
+  accountRef        String
+  merchantRequestId String?
+  checkoutRequestId String?    @unique
+  mpesaReceipt      String?
+  resultCode        Int?
+  resultDesc        String?
+
+  storeId   String?  // SALE / REPAYMENT: the till it was taken at
+  userId    String?  // staff member who started it
+  invoiceId String?  // INVOICE
+  orderId   String?  // ORDER
+  saleId    String?  // set once a sale / repayment has claimed it
+  claimedAt DateTime?
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  completedAt DateTime?
+
+  merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@unique([merchantId, mpesaReceipt])
+  @@index([merchantId, status, createdAt])
+  @@index([merchantId, storeId, completedAt])
+  @@index([invoiceId])
+  @@index([orderId])
+}
+
+// A merchant's own Daraja credentials, so customer payments land in the merchant's till/paybill.
+// consumerKey / consumerSecret / passkey are AES-256-GCM encrypted with MPESA_SECRET_KEY (see src/lib/mpesa-core.ts).
+model MerchantMpesa {
+  merchantId     String   @id
+  enabled        Boolean  @default(false)
+  environment    String   @default("sandbox") // sandbox | production
+  shortcode      String   // paybill or till (store number) that receives the money
+  transactionType String  @default("CustomerPayBillOnline") // or CustomerBuyGoodsOnline for a till
+  partyB         String?  // the till number for buy-goods; defaults to shortcode
+  consumerKey    String
+  consumerSecret String
+  passkey        String
+  updatedAt      DateTime @updatedAt
+
+  merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
 }

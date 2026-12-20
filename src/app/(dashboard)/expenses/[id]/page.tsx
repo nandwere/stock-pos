@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useStores } from '@/lib/hooks/use-stores';
 import { useParams, useRouter } from 'next/navigation';
 import { useExpense, useExpenseAction } from '@/lib/hooks/use-expenses';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -31,7 +32,7 @@ function ActionModal({
   open:         boolean;
   onClose:      () => void;
   title:        string;
-  onConfirm:    (comment: string, paymentMethod?: string, paymentRef?: string) => void;
+  onConfirm:    (comment: string, paymentMethod?: string, paymentRef?: string, storeId?: string) => void;
   isPending:    boolean;
   showComment:  boolean;
   showPayment:  boolean;
@@ -39,6 +40,10 @@ function ActionModal({
   const [comment, setComment]       = useState('');
   const [method,  setMethod]        = useState('CASH');
   const [ref,     setRef]           = useState('');
+  const { data: storeData } = useStores();
+  const stores = (storeData?.stores ?? []).filter(s => s.isActive);
+  const [storeId, setStoreId]       = useState('');
+  const store = storeId || stores.find(s => s.isDefault)?.id || stores[0]?.id || '';
 
   return (
     <AlertDialog open={open} onOpenChange={onClose}>
@@ -66,6 +71,16 @@ function ActionModal({
                   ))}
                 </select>
               </div>
+              {method === 'CASH' && (
+                <div className="space-y-1.5">
+                  <Label>Paid from which till? <span className="text-red-500">*</span></Label>
+                  <select value={store} onChange={e => setStoreId(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    {stores.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  </select>
+                  <p className="text-xs text-gray-400">Taken off that store's expected drawer cash in its float session.</p>
+                </div>
+              )}
               <div className="space-y-1.5">
                 <Label>Payment Reference</Label>
                 <input value={ref} onChange={e => setRef(e.target.value)}
@@ -77,7 +92,7 @@ function ActionModal({
         </div>
         <AlertDialogFooter className="gap-2">
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button onClick={() => onConfirm(comment, method, ref)} disabled={isPending}>
+          <Button onClick={() => onConfirm(comment, method, ref, method === 'CASH' ? store : undefined)} disabled={isPending}>
             {isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
             Confirm
           </Button>
@@ -102,9 +117,10 @@ export default function ExpenseDetailPage() {
     comment: string,
     paymentMethod?: string,
     paymentReference?: string,
+    storeId?: string,
   ) {
     action(
-      { id, action: type, comment, paymentMethod, paymentReference },
+      { id, action: type, comment, paymentMethod, paymentReference, storeId },
       { onSuccess: () => setModal(null) }
     );
   }
@@ -380,7 +396,7 @@ export default function ExpenseDetailPage() {
         open={modal === 'pay'} onClose={() => setModal(null)}
         title="Mark as paid" isPending={isPending}
         showComment={false} showPayment
-        onConfirm={(comment, method, ref) => handleAction('pay', comment, method, ref)}
+        onConfirm={(comment, method, ref, storeId) => handleAction('pay', comment, method, ref, storeId)}
       />
     </div>
   );

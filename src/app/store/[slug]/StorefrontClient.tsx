@@ -3,6 +3,7 @@
 import { Product } from '@/types';
 import { useEffect, useMemo, useState } from 'react';
 import { SellWithUs } from './SellWithUs';
+import { StkPrompt, asJson, postJson, type StkView } from '@/components/payments/StkPrompt';
 import type { SellWithUsConfig } from '@/lib/sell-with-us';
 import { effectiveBagPrice, lineTotal, packBreakdown, packSaving } from '@/lib/pack-pricing';
 
@@ -83,6 +84,10 @@ export function StorefrontClient({
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [checkoutStep, setCheckoutStep] = useState<'cart' | 'details' | 'confirmed'>('cart');
+  const [confirmedPhone, setConfirmedPhone] = useState('');
+  const [orderTotal, setOrderTotal] = useState(0);
+  const [stkAvailable, setStkAvailable] = useState(false);
+  const [orderPaid, setOrderPaid] = useState<string | null>(null);   // M-Pesa receipt once paid up front
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmedOrderNumber, setConfirmedOrderNumber] = useState<string | null>(null);
@@ -180,6 +185,10 @@ export function StorefrontClient({
       if (!res.ok) throw new Error(data.error ?? 'Could not place order');
 
       setConfirmedOrderNumber(data.orderNumber);
+      setOrderPaid(null);
+      setOrderTotal(Number(data.total));
+      setConfirmedPhone(form.customerPhone);
+      setStkAvailable(Boolean(data.stkAvailable));
       setCheckoutStep('confirmed');
       setCart([]);
       localStorage.removeItem(cartStorageKey(slug));
@@ -583,6 +592,31 @@ export function StorefrontClient({
                 <h2 className="text-xl font-bold mb-1">Order placed!</h2>
                 <p className="text-gray-500 mb-4">Your order number is</p>
                 <p className="text-2xl font-mono font-bold mb-6">{confirmedOrderNumber}</p>
+                {orderPaid !== null ? (
+                  <p className="text-sm text-emerald-700 font-medium mb-4">
+                    Paid with M-Pesa{orderPaid ? ` · receipt ${orderPaid}` : ''}. Nothing to pay on delivery.
+                  </p>
+                ) : stkAvailable ? (
+                  <div className="text-left mb-5">
+                    <p className="text-sm text-gray-500 mb-2 text-center">Pay now with M-Pesa, or pay when your order arrives.</p>
+                    <StkPrompt
+                      amount={orderTotal}
+                      defaultPhone={confirmedPhone}
+                      buttonLabel="Pay now"
+                      start={(phone) => asJson<StkView>(
+                        postJson(`/api/storefront/${slug}/orders/${confirmedOrderNumber}/pay`, { orderPhone: confirmedPhone, payPhone: phone }),
+                        'Could not send the prompt')}
+                      poll={async () => {
+                        const j = await asJson<{ paid: boolean; receipt: string | null; stk: StkView | null }>(
+                          fetch(`/api/storefront/${slug}/orders/${confirmedOrderNumber}/pay?phone=${encodeURIComponent(confirmedPhone)}`),
+                          'Could not check the payment');
+                        if (!j.stk) throw new Error('No payment found');
+                        return j.stk;
+                      }}
+                      onPaid={(v) => setOrderPaid(v.receipt ?? '')}
+                    />
+                  </div>
+                ) : null}
                 <p className="text-sm text-gray-500 mb-4">
                   Save this number and your phone number — you'll need both to check your order status.
                 </p>

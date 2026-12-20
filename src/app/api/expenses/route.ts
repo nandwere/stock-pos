@@ -87,7 +87,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const {
       description, amount, tax = 0, type = 'OPERATIONAL',
-      supplierId, categoryId, expenseDate, dueDate,
+      supplierId, categoryId, expenseDate, dueDate, storeId,
       paymentMethod, paymentReference, notes,
       isRecurring, recurringDay, tags = [], items = [],
     } = body;
@@ -115,6 +115,10 @@ export async function POST(request: NextRequest) {
       return bad('Category not found', 404);
     }
 
+    if (storeId && !(await prisma.store.count({ where: { id: storeId, merchantId: actor.merchantId } }))) {
+      return bad('Store not found', 404);
+    }
+
     const total = Math.round((Number(amount) + Number(tax)) * 1000) / 1000;
 
     const expense = await prisma.expense.create({
@@ -133,6 +137,7 @@ export async function POST(request: NextRequest) {
         dueDate: dueDateParsed ?? null,
         supplierId: supplierId || null,
         categoryId: categoryId || null,
+        storeId: storeId || null,
         paymentMethod: paymentMethod || null,
         paymentReference: paymentReference || null,
         notes,

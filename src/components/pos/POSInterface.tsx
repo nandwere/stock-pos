@@ -130,7 +130,9 @@ export function POSInterface() {
       setCompletedSale({ id: sale.id, saleNumber: sale.saleNumber, total: Number(sale.total) });
     } catch (error) {
       console.error('Sale failed:', error);
-      alert('Failed to complete sale. Please try again.');
+      // surface the server's reason (e.g. an M-Pesa payment that was already used) instead of a generic message
+      alert((error as Error)?.message && (error as Error).message !== 'Failed to create sale'
+        ? (error as Error).message : 'Failed to complete sale. Please try again.');
     }
   };
 
@@ -453,6 +455,7 @@ export function POSInterface() {
       {showPaymentModal && (
         <PaymentModal
           total={totals.total}
+          storeId={storeId}
           onClose={() => setShowPaymentModal(false)}
           onComplete={handleCompleteSale}
         />

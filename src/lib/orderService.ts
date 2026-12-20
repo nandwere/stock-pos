@@ -288,6 +288,10 @@ export async function deliverOrder(
     throw new OrderError(400, `Cannot deliver an order that is ${order.status}`);
   }
 
+  // Paid up front with an STK Push: that is how it was paid, whatever the staff member picked.
+  const paidUpFront = Boolean(order.paidAt);
+  const method: PaymentMethod = paidUpFront ? PaymentMethod.MOBILE_MONEY : paymentMethod;
+
   return prisma.$transaction(async (tx) => {
     const sale = await tx.sale.create({
       data: {
@@ -295,7 +299,7 @@ export async function deliverOrder(
         saleNumber: order.orderNumber, // reuse — already unique per merchant
         userId: staffUserId,
         customerName: order.customerName,
-        paymentMethod,
+        paymentMethod: method,
         subtotal: order.items.reduce((s, i) => s.plus(i.unitPrice.times(i.quantity)), new Prisma.Decimal(0)),
         tax: new Prisma.Decimal(0),
         discount: order.items.reduce((s, i) => s.plus(i.unitPrice.times(i.quantity).minus(i.subtotal)), new Prisma.Decimal(0)),
@@ -319,12 +323,32 @@ export async function deliverOrder(
       },
     });
 
+    // The money must show up in "cash collected" like every other sale. Orders used to be converted to a Sale with no
+    // SalePayment at all, so they counted as revenue but never as money received, and the reports did not reconcile.
+    // A prepaid order is dated when the customer paid (their STK Push), a pay-on-delivery order when it was delivered.
+    if (method !== PaymentMethod.CREDIT) {
+      await tx.salePayment.create({
+        data: {
+          merchantId,
+          saleId: sale.id,
+          userId: staffUserId,
+          kind: 'SALE',
+          method,
+          amount: order.total,
+          balanceAfter: new Prisma.Decimal(0),
+          reference: paidUpFront ? order.paymentRef : null,
+          notes: paidUpFront ? 'Storefront order paid by STK Push' : 'Storefront order paid on delivery',
+          ...(paidUpFront && order.paidAt ? { createdAt: order.paidAt } : {}),
+        },
+      });
+    }
+
     const updated = await tx.order.update({
       where: { id: orderId },
       data: {
         status: 'DELIVERED',
         deliveredAt: new Date(),
-        paymentMethod,
+        paymentMethod: method,
         saleId: sale.id,
       },
     });

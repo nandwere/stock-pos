@@ -58,6 +58,14 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const body = await request.json();
   const { items, ...data } = body;
 
+  // The till that will pay it must be one of this business's stores.
+  if (data.storeId) {
+    const ok = await prisma.store.count({ where: { id: data.storeId, merchantId: actor.merchantId } });
+    if (!ok) return bad('Store not found', 404);
+  } else if ('storeId' in data) {
+    data.storeId = null;
+  }
+
   const updated = await prisma.expense.update({
     where: { id: (await params).id },
     data: {

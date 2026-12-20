@@ -45,7 +45,15 @@ export async function POST(request: NextRequest) {
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const body = await request.json().catch(() => null);
-  const planKey = typeof body?.plan === 'string' ? body.plan : '';
+  const invoiceId = typeof body?.invoiceId === 'string' ? body.invoiceId : '';
+  // The upgrade page sends the invoice it is paying; the plan comes from that invoice.
+  let planKey = typeof body?.plan === 'string' ? body.plan : '';
+  if (invoiceId) {
+    const inv = await prisma.invoice.findFirst({ where: { id: invoiceId, merchantId: session.merchantId } });
+    if (!inv) return NextResponse.json({ error: 'Invoice not found' }, { status: 404 });
+    if (inv.status !== 'OPEN') return NextResponse.json({ error: `This invoice is already ${inv.status.toLowerCase()}` }, { status: 409 });
+    planKey = inv.plan;
+  }
   const transactionCode = typeof body?.transactionCode === 'string' ? body.transactionCode.trim().toUpperCase() : '';
 
   if (!planKey || !transactionCode) {
@@ -62,7 +70,7 @@ export async function POST(request: NextRequest) {
 
   try {
     await prisma.paymentRequest.create({
-      data: { merchantId: session.merchantId, plan: plan.key, transactionCode, status: 'PENDING' },
+      data: { merchantId: session.merchantId, plan: plan.key, transactionCode, status: 'PENDING', invoiceId: invoiceId || null },
     });
   } catch (err: any) {
     if (err.code === 'P2002') {

@@ -17,10 +17,14 @@ export interface FloatSessionRow {
 export interface FloatSummary {
   session: FloatSessionRow; totals: FloatTotals; cashSales: number; expectedCash: number; expectedFloat: number;
   attendants: { userId: string; name: string; count: number; deposits: number; withdrawals: number }[];
+  stkUnclaimedCount: number;
+  cashExpenses: number;
+  stkUnclaimed: number;
+  stkCollected: number;
 }
 export interface FloatState {
   storeId: string; current: FloatSummary | null;
-  lastClosed: { id: string; closedAt: string; closingCash: string; closingFloat: string } | null;
+  lastClosed: { id: string; closedAt: string; closingCash: string; closingFloat: string } | null;  // number of unclaimed STK transactions (MPESA) that have been recorded but not yet confirmed by the attendant
   can: { record: boolean; view: boolean; manage: boolean };
 }
 export interface FloatHistoryRow {

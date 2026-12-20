@@ -2,12 +2,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getActor } from '@/lib/auth';
 import { canActOnExpense } from '@/lib/expense-guard';
+import { resolveStoreId, StoreAccessError } from '@/lib/store-access';
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const actor = await getActor();
   if (!actor) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { action, comment, paymentMethod, paymentReference } = await request.json();
+  const { action, comment, paymentMethod, paymentReference, storeId } = await request.json();
 
 
   const expense = await prisma.expense.findFirst({
@@ -81,6 +82,23 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       if (!paymentMethod)
         return NextResponse.json({ error: 'paymentMethod is required' }, { status: 400 });
 
+      // A cash expense comes out of one store's drawer, so say which. That is what lets the float session for that
+      // store subtract it from the expected cash instead of showing it as an unexplained shortage.
+      let paidFromStore: string | null = storeId || expense.storeId || null;
+      if (paymentMethod === 'CASH' && !paidFromStore)
+        return NextResponse.json({ error: 'Choose which store\'s till the cash came from.' }, { status: 400 });
+      if (paidFromStore) {
+        try {
+          paidFromStore = await resolveStoreId({
+            merchantId: actor.merchantId, userId: actor.userId,
+            isAdmin: Boolean(actor.isSuperAdmin || actor.role?.isAdmin), requested: paidFromStore,
+          });
+        } catch (e) {
+          if (e instanceof StoreAccessError) return NextResponse.json({ error: e.message }, { status: e.status });
+          throw e;
+        }
+      }
+
       return NextResponse.json(
         await prisma.expense.update({
           where: { id: (await params).id },
@@ -89,6 +107,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
             paidAt: new Date(),
             paymentMethod,
             paymentReference: paymentReference || null,
+            storeId: paidFromStore,
           },
         })
       );

@@ -11,6 +11,10 @@ import {
   earnPoints, redeemPoints, findOrCreateCustomer, getActiveProgram, quoteRedemption, normalizePhone, LoyaltyError,
 } from '@/lib/loyalty';
 import { planErrorResponse,requireFeature } from '@/lib/plan-gate';
+import { claimProblem } from '@/lib/mpesa-core';
+
+// A confirmed M-Pesa STK Push can be spent on exactly one sale; anything wrong with it is the cashier's to fix, not a 500.
+class SaleStkError extends Error { constructor(public status: number, message: string) { super(message); } }
 
 const round3 = (n: number) => Math.round(n * 1000) / 1000;
 
@@ -31,7 +35,7 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { items, paymentMethod, customerName, customerPhone, dueDate, amountPaid, notes, draftId, depositMethod, storeId } = body;
+    const { items, paymentMethod, customerName, customerPhone, dueDate, amountPaid, notes, draftId, depositMethod, storeId, stkPaymentId } = body;
     const redeemRequested = Number(body.redeemPoints ?? 0);
 
     if (!Array.isArray(items) || items.length === 0) {
@@ -46,6 +50,13 @@ export async function POST(request: NextRequest) {
     }
     if (depositMethod != null && !['CASH', 'CARD', 'MOBILE_MONEY'].includes(depositMethod)) {
       return NextResponse.json({ error: 'Invalid depositMethod' }, { status: 400 });
+    }
+    if (stkPaymentId != null) {
+      const viaMpesa = paymentMethod === PaymentMethod.MOBILE_MONEY
+        || (paymentMethod === PaymentMethod.CREDIT && depositMethod === 'MOBILE_MONEY');
+      if (typeof stkPaymentId !== 'string' || !viaMpesa) {
+        return NextResponse.json({ error: 'stkPaymentId only goes with an M-Pesa payment' }, { status: 400 });
+      }
     }
     if (!Number.isInteger(redeemRequested) || redeemRequested < 0) {
       return NextResponse.json({ error: 'redeemPoints must be a whole number' }, { status: 400 });
@@ -246,6 +257,22 @@ export async function POST(request: NextRequest) {
       }
 
       if (resolvedAmountPaid > 0) {
+        // Paid with an STK Push: spend the confirmed prompt on this sale (once) and carry its M-Pesa receipt as the reference.
+        let reference: string | null = null;
+        let payNotes: string | null = null;
+        if (stkPaymentId) {
+          const stk = await tx.stkPayment.findFirst({ where: { id: stkPaymentId, merchantId } });
+          if (!stk) throw new SaleStkError(404, 'That M-Pesa payment was not found.');
+          const problem = claimProblem(stk, { purposes: ['SALE'], payAmount: resolvedAmountPaid, storeId: resolvedStoreId });
+          if (problem) throw new SaleStkError(409, problem);
+          const claimed = await tx.stkPayment.updateMany({
+            where: { id: stk.id, merchantId, claimedAt: null },
+            data: { claimedAt: new Date(), saleId: newSale.id },
+          });
+          if (claimed.count === 0) throw new SaleStkError(409, 'That M-Pesa payment has already been used.');
+          reference = stk.mpesaReceipt;
+          payNotes = `STK Push${stk.amount !== resolvedAmountPaid ? ` (KES ${stk.amount} prompted, rounded up to whole shillings)` : ''}`;
+        }
         await tx.salePayment.create({
           data: {
             merchantId,
@@ -255,8 +282,12 @@ export async function POST(request: NextRequest) {
             method: isCredit ? (depositMethod ?? PaymentMethod.CASH) : paymentMethod,
             amount: resolvedAmountPaid,
             balanceAfter: round3(saleTotal - resolvedAmountPaid),
+            reference,
+            notes: payNotes,
           },
         });
+      } else if (stkPaymentId) {
+        throw new SaleStkError(400, 'There is nothing to pay with that M-Pesa payment.');
       }
 
       // ── Loyalty: redeem first, then earn on what the customer actually paid ──
@@ -294,6 +325,12 @@ export async function POST(request: NextRequest) {
     }
     if (error instanceof StoreAccessError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
+    }
+    if (error instanceof SaleStkError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
+    if (error?.code === 'P2002' && String(error?.meta?.target ?? '').includes('reference')) {
+      return NextResponse.json({ error: 'That M-Pesa receipt has already been recorded.' }, { status: 409 });
     }
 
     console.error('Sale creation error details:', {

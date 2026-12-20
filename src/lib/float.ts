@@ -48,7 +48,7 @@ export const TXN_HINTS: Record<AgentTxnType, string> = {
   BANK_TO_CASH: 'Cash withdrawn from the bank',
   COMMISSION: 'Commission credited to float',
   OTHER_CASH_IN: 'Cash into the drawer',
-  OTHER_CASH_OUT: 'Cash out, e.g. paid from the till',
+  OTHER_CASH_OUT: 'Cash out that is not a recorded expense (cash expenses are taken off automatically)',
 };
 
 /** Groups for the entry form. */
@@ -117,12 +117,18 @@ export function totalsFor(txns: TxnLike[]): FloatTotals {
   return t;
 }
 
-/** What the drawer and the float SHOULD hold right now / at close. */
+/**
+ * What the drawer and the float SHOULD hold right now / at close.
+ *   expected cash  = opening cash + POS cash sales + agent cash movements − cash expenses paid from this store's till
+ *   expected float = opening float + agent float movements
+ * M-Pesa STK Push receipts are NOT in either number: they are paid to the till / paybill, not into the drawer or the agent float.
+ * They are reported next to the balances (stkCollected) so the day can still be tied back to the M-Pesa statement.
+ */
 export function expectedBalances(p: {
-  openingCash: number; openingFloat: number; cashSales: number; totals: FloatTotals;
+  openingCash: number; openingFloat: number; cashSales: number; totals: FloatTotals; cashExpenses?: number;
 }) {
   return {
-    expectedCash: round2(p.openingCash + p.cashSales + p.totals.cashDelta),
+    expectedCash: round2(p.openingCash + p.cashSales + p.totals.cashDelta - (p.cashExpenses ?? 0)),
     expectedFloat: round2(p.openingFloat + p.totals.floatDelta),
   };
 }

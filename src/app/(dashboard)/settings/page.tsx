@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { MpesaSettings } from '@/components/settings/MpesaSettings';
 import { useQueryClient } from '@tanstack/react-query';
 import { parseImageUrl } from '@/lib/image-url';
 import {
@@ -381,6 +382,7 @@ function POSTab({ form, set }: TabProps) {
                     placeholder="Thank you for your business!"
                     className={`${inputCls} resize-none`} />
             </Field>
+            <MpesaSettings />
         </Section>
     );
 }

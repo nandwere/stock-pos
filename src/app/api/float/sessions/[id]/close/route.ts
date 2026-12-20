@@ -3,7 +3,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { handleError, HttpError } from '@/lib/api-guard';
-import { requireFloatActor, findAccessibleSession, loadSessionSummary, cashSalesBetween } from '@/lib/float.server';
+import { requireFloatActor, findAccessibleSession, loadSessionSummary, cashSalesBetween, cashExpensesBetween, stkCollectedBetween } from '@/lib/float.server';
 import { expectedBalances, round2, totalsFor, variance, type AgentTxnType } from '@/lib/float';
 
 const money = (v: unknown, label: string) => {
@@ -32,7 +32,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       });
       const totals = totalsFor(s.transactions.map(t => ({ type: t.type as AgentTxnType, amount: Number(t.amount), voidedAt: t.voidedAt })));
       const cashSales = await cashSalesBetween({ merchantId: a.merchantId, storeId: s.storeId, from: s.openedAt, to: closedAt });
-      const exp = expectedBalances({ openingCash: Number(s.openingCash), openingFloat: Number(s.openingFloat), cashSales, totals });
+      const range = { merchantId: a.merchantId, storeId: s.storeId, from: s.openedAt, to: closedAt };
+      const cashExpenses = await cashExpensesBetween(range);
+      const stkCollected = (await stkCollectedBetween(range)).claimed;
+      const exp = expectedBalances({ openingCash: Number(s.openingCash), openingFloat: Number(s.openingFloat), cashSales, totals, cashExpenses });
       const cashVariance = variance(closingCash, exp.expectedCash);
       const floatVariance = variance(closingFloat, exp.expectedFloat);
 
@@ -45,7 +48,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         where: { id, merchantId: a.merchantId, status: 'OPEN' },
         data: {
           status: 'CLOSED', closedAt, closedById: a.userId, closingCash, closingFloat,
-          cashSales, expectedCash: exp.expectedCash, expectedFloat: exp.expectedFloat, cashVariance, floatVariance,
+          cashSales, cashExpenses, stkCollected, expectedCash: exp.expectedCash, expectedFloat: exp.expectedFloat, cashVariance, floatVariance,
           notes: notes || null,
         },
       });

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getActor } from '@/lib/auth';
 import { getPlan, invalidatePlans } from '@/lib/plans.server';
+import { settleInvoice } from '@/lib/billing.server';
 
 // Confirm or reject a merchant's plan payment. Super admin only: confirming changes the merchant's plan.
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -33,7 +34,12 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     });
     if (res.count === 0) return false;
     if (action === 'confirm') {
-      await tx.merchant.update({ where: { id: paymentRequest.merchantId }, data: { plan: paymentRequest.plan } });
+      if (paymentRequest.invoiceId) {
+        // marks the invoice PAID, issues the receipt and sets the plan with its new expiry
+        await settleInvoice(tx, paymentRequest.invoiceId, paymentRequest.transactionCode);
+      } else {
+        await tx.merchant.update({ where: { id: paymentRequest.merchantId }, data: { plan: paymentRequest.plan } });
+      }
     }
     return true;
   });

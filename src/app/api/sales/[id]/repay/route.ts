@@ -3,6 +3,7 @@ import { Prisma, PaymentMethod } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { getCurrentUser, getSession } from '@/lib/auth';
 import { earnPoints, findOrCreateCustomer, getActiveProgram } from '@/lib/loyalty';
+import { claimProblem } from '@/lib/mpesa-core';
 
 type Ctx = { params: Promise<{ id: string }> }; // Next 14: { params: { id: string } }, no await
 
@@ -28,7 +29,8 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
 
     const body = await request.json();
     const rawAmount = Number(body.amount);
-    const method: PaymentMethod = body.method ?? PaymentMethod.CASH;
+    const stkPaymentId: string | null = typeof body.stkPaymentId === 'string' ? body.stkPaymentId : null;
+    const method: PaymentMethod = stkPaymentId ? PaymentMethod.MOBILE_MONEY : body.method ?? PaymentMethod.CASH;
     const reference = typeof body.reference === 'string' ? body.reference.trim().toUpperCase() : '';
     const notes = typeof body.notes === 'string' ? body.notes.trim() : '';
 
@@ -61,6 +63,23 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
         const newPaid = sale.amountPaid.plus(amount);
         const newBalance = sale.total.minus(newPaid);
 
+        // Paid with an STK Push: spend the confirmed prompt on this repayment (once); its receipt is the reference.
+        let stkReference: string | null = null;
+        let stkNote: string | null = null;
+        if (stkPaymentId) {
+          const stk = await tx.stkPayment.findFirst({ where: { id: stkPaymentId, merchantId } });
+          if (!stk) throw new RepayError(404, 'That M-Pesa payment was not found.');
+          const problem = claimProblem(stk, { purposes: ['REPAYMENT'], payAmount: Number(amount), storeId: sale.storeId });
+          if (problem) throw new RepayError(409, problem);
+          const claimed = await tx.stkPayment.updateMany({
+            where: { id: stk.id, merchantId, claimedAt: null },
+            data: { claimedAt: new Date(), saleId: id },
+          });
+          if (claimed.count === 0) throw new RepayError(409, 'That M-Pesa payment has already been used.');
+          stkReference = stk.mpesaReceipt;
+          stkNote = `STK Push${stk.amount !== Number(amount) ? ` (KES ${stk.amount} prompted, rounded up to whole shillings)` : ''}`;
+        }
+
         const payment = await tx.salePayment.create({
           data: {
             merchantId,
@@ -70,8 +89,8 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
             method,
             amount,
             balanceAfter: newBalance,
-            reference: reference || null,
-            notes: notes || null,
+            reference: stkReference ?? (reference || null),
+            notes: [stkNote, notes].filter(Boolean).join(' · ') || null,
           },
         });
 

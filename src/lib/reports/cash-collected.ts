@@ -14,7 +14,7 @@ export async function cashCollected(ctx: ReportCtx): Promise<ReportResult> {
   const payRange = inRange('p."createdAt"', from, to, tz);
   const saleRange = inRange('s."createdAt"', from, to, tz);
 
-  const [byDay, byMethod, byUser, creditSales, outstanding] = await Promise.all([
+  const [byDay, byMethod, byUser, creditSales, outstanding, stkRow, expenseRow] = await Promise.all([
     prisma.$queryRaw<DayRow[]>(Prisma.sql`
       SELECT ${localPeriod('p."createdAt"', tz, group)} AS period,
              COALESCE(SUM(p."amount") FILTER (WHERE p."method" = 'CASH'), 0)::float8 AS cash,
@@ -56,6 +56,19 @@ export async function cashCollected(ctx: ReportCtx): Promise<ReportResult> {
       SELECT COALESCE(SUM(s."total" - s."amountPaid"), 0)::float8 AS total
       FROM "Sale" s
       WHERE s."merchantId" = ${merchantId} AND s."paymentMethod" = 'CREDIT' AND s."settledAt" IS NULL`),
+
+    // M-Pesa taken through an STK Push (POS, repayments, storefront orders); these are already inside the M-Pesa figures
+    prisma.$queryRaw<{ total: number }[]>(Prisma.sql`
+      SELECT COALESCE(SUM(p."amount"), 0)::float8 AS total
+      FROM "SalePayment" p
+      WHERE p."merchantId" = ${merchantId} AND p."method" = 'MOBILE_MONEY' AND p."notes" LIKE '%STK Push%' AND ${payRange}`),
+
+    // Cash that left the till as a paid expense in the same dates
+    prisma.$queryRaw<{ total: number }[]>(Prisma.sql`
+      SELECT COALESCE(SUM(e."total"), 0)::float8 AS total
+      FROM "Expense" e
+      WHERE e."merchantId" = ${merchantId} AND e."status" = 'PAID' AND e."paymentMethod" = 'CASH'
+        AND ${inRange('e."paidAt"', from, to, tz)}`),
   ]);
 
   const total = sumOf(byDay, (r) => r.total);
@@ -65,6 +78,8 @@ export async function cashCollected(ctx: ReportCtx): Promise<ReportResult> {
   const repayments = sumOf(byDay, (r) => r.repayments);
   const deposits = sumOf(byMethod, (r) => r.deposit);
   const creditIssued = round2(creditSales[0].total - deposits);
+  const stk = round2(stkRow[0].total);
+  const cashExpenses = round2(expenseRow[0].total);
 
   return {
     report: 'cash-collected',
@@ -77,6 +92,9 @@ export async function cashCollected(ctx: ReportCtx): Promise<ReportResult> {
       { label: 'Cash', value: cash, type: 'money' },
       { label: 'M-Pesa', value: mpesa, type: 'money' },
       { label: 'Card', value: card, type: 'money' },
+      { label: 'M-Pesa via STK Push (in M-Pesa)', value: stk, type: 'money' },
+      { label: 'Cash expenses paid', value: cashExpenses, type: 'money', tone: 'warn' },
+      { label: 'Cash after expenses', value: round2(cash - cashExpenses), type: 'money' },
       { label: 'Credit repayments collected', value: repayments, type: 'money' },
       { label: 'Credit issued (unpaid at sale)', value: creditIssued, type: 'money', tone: 'warn' },
       { label: 'Credit outstanding now', value: round2(outstanding[0].total), type: 'money', tone: 'warn' },
@@ -141,7 +159,8 @@ export async function cashCollected(ctx: ReportCtx): Promise<ReportResult> {
     notes: [
       'Counts money on the day it was recorded, so a repayment received today counts today even if the sale was last month.',
       'Reconciles with the Sales Summary: Revenue − Credit issued + Credit repayments collected = Total collected (for the same dates).',
-      'The Cash line is what was recorded as cash. Expected drawer cash also depends on the opening float and any expenses paid from the till.',
+      'The Cash line is what was recorded as cash. "Cash after expenses" takes off cash expenses marked paid in the same dates; expected drawer cash in a float session also depends on the opening cash and agent cash movements.',
+      'Delivered storefront orders now count here too (they used to create a sale with no payment), dated when the customer paid.',
     ],
   };
 }

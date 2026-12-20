@@ -5,6 +5,9 @@ import { Check, Zap, Phone, Copy, CheckCheck, X, Loader2, Receipt, FileText } fr
 import { FEATURE_KEYS, FEATURE_NAMES, formatPlanPrice, limitLabel, planColorClass, type PlanConfig } from '@/lib/plans';
 import { usePlans } from '@/lib/hooks/use-plans';
 import { useBillingStatus, useCreateInvoice } from '@/lib/hooks/use-billing';
+import { useQueryClient } from '@tanstack/react-query';
+import { StkPrompt, asJson, postJson, pollStk, type StkView } from '@/components/payments/StkPrompt';
+import { useStkAvailability } from '@/lib/hooks/use-stk';
 import { PAY_NAME as MPESA_NAME, PAY_NUMBER as MPESA_NUMBER, PERIOD_OPTIONS, type InvoiceView } from '@/lib/billing-shared';
 import { makeMoney } from '@/lib/receipt-shared';
 
@@ -17,6 +20,9 @@ function PaymentModal({ invoice, colorKey, onClose }: { invoice: InvoiceView; co
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState('');
+  const [paidByStk, setPaidByStk] = useState<StkView | null>(null);
+  const { data: stkAvail } = useStkAvailability();
+  const qc = useQueryClient();
 
   function copyNumber() {
     navigator.clipboard.writeText(MPESA_NUMBER.replace(/\s/g, ''));
@@ -70,7 +76,22 @@ function PaymentModal({ invoice, colorKey, onClose }: { invoice: InvoiceView; co
           </button>
         </div>
 
-        {submitted ? (
+        {paidByStk ? (
+          /* ── Paid by STK Push: the callback already activated the plan ── */
+          <div className="p-8 text-center space-y-4">
+            <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto">
+              <CheckCheck className="w-8 h-8 text-green-600" />
+            </div>
+            <div>
+              <h3 className="text-lg font-bold text-gray-900">Payment received!</h3>
+              <p className="text-gray-500 text-sm mt-1">
+                Your <strong>{meta.label}</strong> plan is now active.
+                {paidByStk.receipt && <> M-Pesa receipt <span className="font-mono">{paidByStk.receipt}</span>.</>}
+              </p>
+            </div>
+            <button onClick={onClose} className="w-full py-2.5 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700">Done</button>
+          </div>
+        ) : submitted ? (
           /* ── Success state ── */
           <div className="p-8 text-center space-y-4">
             <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto">
@@ -101,6 +122,19 @@ function PaymentModal({ invoice, colorKey, onClose }: { invoice: InvoiceView; co
               <p className="text-sm text-green-700 font-medium">Amount to send</p>
               <p className="text-3xl font-bold text-green-800 mt-1">{meta.price}</p>
             </div>
+
+            {stkAvail?.platformAvailable && (
+              <>
+                <StkPrompt
+                  amount={invoice.amount}
+                  start={(phone) => asJson<StkView>(postJson(`/api/billing/invoices/${invoice.id}/stk`, { phone }), 'Could not send the prompt')}
+                  poll={pollStk}
+                  onPaid={(v) => { setPaidByStk(v); qc.invalidateQueries({ queryKey: ['billing'] }); qc.invalidateQueries({ queryKey: ['plans'] }); }}
+                  buttonLabel="Pay with M-Pesa prompt"
+                />
+                <p className="text-center text-xs text-gray-400">or pay manually</p>
+              </>
+            )}
 
             {/* Step 1 — Send money */}
             <div className="space-y-2">

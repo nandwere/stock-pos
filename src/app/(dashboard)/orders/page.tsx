@@ -19,6 +19,8 @@ interface OrderRow {
   deliveryAddress: string;
   status: OrderStatus;
   total: string;
+  paidAt?: string | null;       // set when the customer paid up front with an M-Pesa STK Push
+  paymentRef?: string | null;   // that payment's M-Pesa receipt
   createdAt: string;
   items: { quantity: string; product: { name: string } }[];
 }
@@ -116,7 +118,13 @@ export default function AdminOrdersPage() {
                   <td className="p-3 text-gray-500">
                     {o.items.map((i) => `${i.product.name} ×${Number(i.quantity)}`).join(', ')}
                   </td>
-                  <td className="p-3 font-medium">{Number(o.total).toLocaleString()}</td>
+                  <td className="p-3 font-medium">
+                    {Number(o.total).toLocaleString()}
+                    {o.paidAt && (
+                      <span title={o.paymentRef ? `M-Pesa ${o.paymentRef}` : 'Paid by M-Pesa'}
+                        className="ml-2 px-1.5 py-0.5 rounded bg-green-100 text-green-700 text-xs font-medium">Paid</span>
+                    )}
+                  </td>
                   <td className="p-3">
                     <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${STATUS_COLOR[o.status]}`}>
                       {o.status.replace(/_/g, ' ')}
@@ -184,6 +192,12 @@ export default function AdminOrdersPage() {
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
           <div className="bg-white rounded-xl p-5 w-full max-w-sm">
             <h2 className="font-bold text-lg mb-3">Mark {deliverModalOrder.orderNumber} as delivered</h2>
+            {deliverModalOrder.paidAt ? (
+              <div className="mb-4 rounded-lg bg-green-50 border border-green-200 p-3 text-sm text-green-800">
+                Already paid by M-Pesa STK Push{deliverModalOrder.paymentRef ? ` · receipt ${deliverModalOrder.paymentRef}` : ''}.
+                Nothing to collect at the door.
+              </div>
+            ) : (<>
             <label className="block text-sm font-medium mb-1">How did the customer pay?</label>
             <select
               value={paymentMethod}
@@ -194,12 +208,13 @@ export default function AdminOrdersPage() {
               <option value="CARD">Card</option>
               <option value="MOBILE_MONEY">Mobile Money</option>
             </select>
+            </>)}
             <div className="flex gap-2">
               <button onClick={() => setDeliverModalOrder(null)} className="flex-1 border rounded-lg py-2">
                 Cancel
               </button>
               <button
-                onClick={() => runAction(deliverModalOrder.id, 'DELIVER', { paymentMethod })}
+                onClick={() => runAction(deliverModalOrder.id, 'DELIVER', { paymentMethod: deliverModalOrder.paidAt ? 'MOBILE_MONEY' : paymentMethod })}
                 disabled={actionOrderId === deliverModalOrder.id}
                 className="flex-1 bg-emerald-600 text-white rounded-lg py-2 font-semibold"
               >

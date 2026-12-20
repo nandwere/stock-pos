@@ -51,6 +51,8 @@ async function createSale(data: {
   customerName?: string;
   discount?: number;
   tax?: number;
+  stkPaymentId?: string;   // a confirmed M-Pesa STK Push that pays for this sale
+  [extra: string]: unknown;
 }) {
   const response = await fetch('/api/sales', {
     method: 'POST',
@@ -59,7 +61,7 @@ async function createSale(data: {
   });
   if (!response.ok) {
     const error = await response.json();
-    throw new Error(error.message || 'Failed to create sale');
+    throw new Error(error.error || error.message || 'Failed to create sale');
   }
   return response.json();
 }

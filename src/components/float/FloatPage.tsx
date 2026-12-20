@@ -293,10 +293,11 @@ export function FloatPage() {
               <Money label="Deposits" value={s.totals.deposits} />
               <Money label="Withdrawals" value={s.totals.withdrawals} />
             </div>
-            <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+            <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
               <Money label="Opening cash" value={s.session.openingCash} />
               <Money label="Opening float" value={s.session.openingFloat} />
               <Money label="Cash sales (POS)" value={s.cashSales} />
+              <Money label="Cash expenses paid" value={s.cashExpenses} />
               <Money label="Commission" value={s.totals.commission} />
               <div className="rounded-xl border border-gray-200 bg-white p-4 text-sm text-gray-600 space-y-0.5 col-span-2 lg:col-span-1">
                 <p className="text-xs font-medium uppercase tracking-wide text-gray-500 flex items-center gap-1"><Landmark className="w-3.5 h-3.5" /> Bank today</p>
@@ -304,6 +305,10 @@ export function FloatPage() {
                 <p>Bank → float: <b>{kes(s.totals.bankToFloat)}</b></p>
                 <p>Float → bank: <b>{kes(s.totals.floatToBank)}</b></p>
                 <p>Cash from bank: <b>{kes(s.totals.bankCashDrawn)}</b></p>
+                <p className="pt-1 text-xs text-gray-500">M-Pesa STK Push taken at this till: <b>{kes(s.stkCollected)}</b> (goes to the till/paybill, not the drawer or float)</p>
+                {s.stkUnclaimed > 0 && (
+                  <p className="text-xs text-amber-700">{s.stkUnclaimedCount} paid STK prompt(s) worth <b>{kes(s.stkUnclaimed)}</b> were never recorded as a sale.</p>
+                )}
               </div>
             </div>
             {data.can.record && <RecordForm storeId={storeId} />}
