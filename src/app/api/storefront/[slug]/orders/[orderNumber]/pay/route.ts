@@ -54,7 +54,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
 
 export async function GET(request: NextRequest, { params }: Ctx) {
   const { slug, orderNumber } = await params;
-  if (!rateLimit(`order-pay-poll:${clientIp(request)}`, 120, 600_000)) return err('Too many requests.', 429);
+  if (!rateLimit(`order-pay-poll:${clientIp(request)}:${orderNumber}`, 300, 600_000)) return err('Too many requests.', 429);
   const order = await findOrder(slug, orderNumber, new URL(request.url).searchParams.get('phone'));
   if (!order) return err('Order not found.', 404);
 

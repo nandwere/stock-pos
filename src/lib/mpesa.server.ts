@@ -191,7 +191,8 @@ export async function applyStkOutcome(
     }
 
     const won = await tx.stkPayment.updateMany({
-      where: { id: stk.id, status: 'PENDING' },
+      // Safaricom's success callback is proof of payment, so it also overrides an earlier failure (never a success).
+      where: { id: stk.id, status: outcome === 'SUCCESS' && !r.fromQuery ? { not: 'SUCCESS' } : 'PENDING' },
       data: {
         status: outcome, resultCode: r.resultCode, resultDesc: desc.slice(0, 250),
         mpesaReceipt: outcome === 'SUCCESS' ? (r.receipt ?? null) : null, completedAt: now,
@@ -257,7 +258,8 @@ export async function refreshPending(stkId: string, merchantId: string) {
       CheckoutRequestID: stk.checkoutRequestId,
     });
     if (r.json?.errorCode === STILL_PROCESSING) return stk;
-    if (r.ok && r.json?.ResultCode != null) {
+    // 4999 = "still under processing": not a result, so leave the prompt PENDING
+    if (r.ok && r.json?.ResultCode != null && Number(r.json.ResultCode) !== 4999) {
       const code = Number(r.json.ResultCode);
       await applyStkOutcome(stk.checkoutRequestId, {
         outcome: outcomeFor(code), resultCode: code, resultDesc: r.json.ResultDesc || friendlyResult(code), fromQuery: true,

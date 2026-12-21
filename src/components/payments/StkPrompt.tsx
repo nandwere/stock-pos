@@ -34,12 +34,16 @@ export function StkPrompt({
   const [view, setView] = useState<StkView | null>(null);
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
+  const [stalled, setStalled] = useState(false);    // stopped polling while the prompt is still PENDING
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const alive = useRef(true);
   const paidFired = useRef(false);
 
   useEffect(() => { setPhone(p => p || defaultPhone); }, [defaultPhone]);
-  useEffect(() => () => { alive.current = false; if (timer.current) clearTimeout(timer.current); }, []);
+  useEffect(() => {
+    alive.current = true;   // effects can be torn down and run again (e.g. React Strict Mode in development)
+    return () => { alive.current = false; if (timer.current) clearTimeout(timer.current); };
+  }, []);
 
   const update = useCallback((v: StkView | null) => { setView(v); onChange?.(v); }, [onChange]);
 
@@ -49,14 +53,20 @@ export function StkPrompt({
       try {
         const v = await poll(id);
         if (!alive.current) return;
+        setError('');
         update(v);
         if (v.status === 'SUCCESS') {
           if (!paidFired.current) { paidFired.current = true; onPaid(v); }
           return;
         }
         if (v.status !== 'PENDING') return;
-      } catch { /* a dropped poll is not a failed payment: keep trying */ }
+      } catch (e: any) {
+        // a dropped poll is not a failed payment: keep trying, but say why the screen is not updating
+        if (!alive.current) return;
+        setError(e?.message || 'Could not check the payment.');
+      }
       if (Date.now() - startedAt > GIVE_UP_MS) {
+        setStalled(true);
         setError('No confirmation yet. If the customer has paid, check the M-Pesa SMS, then use the manual option.');
         return;
       }
@@ -66,6 +76,7 @@ export function StkPrompt({
 
   async function send() {
     setError('');
+    setStalled(false);
     if (!normalizeMsisdn(phone)) return setError('Enter a valid Safaricom number, e.g. 0712 345 678');
     setSending(true);
     paidFired.current = false;
@@ -79,6 +90,13 @@ export function StkPrompt({
     } finally {
       setSending(false);
     }
+  }
+
+  function checkAgain() {
+    if (!view) return;
+    setStalled(false);
+    setError('');
+    loop(view.id, Date.now());
   }
 
   const pending = view?.status === 'PENDING';
@@ -106,7 +124,7 @@ export function StkPrompt({
             disabled={disabled || pending || sending}
             className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-green-500 disabled:bg-gray-50"
           />
-          {pending && (
+          {pending && !stalled && (
             <div className="flex items-center gap-2 text-sm text-green-800">
               <Loader2 className="w-4 h-4 animate-spin" /> {view!.message}
             </div>
@@ -117,6 +135,11 @@ export function StkPrompt({
             </div>
           )}
           {error && <p className="text-xs text-red-600">{error}</p>}
+          {pending && stalled && (
+            <button type="button" onClick={checkAgain} className="w-full py-2 border border-green-600 text-green-700 rounded-lg text-sm font-semibold">
+              Check payment again
+            </button>
+          )}
           <button
             type="button" onClick={send} disabled={disabled || pending || sending || !(amount > 0)}
             className="w-full py-2.5 bg-green-600 text-white rounded-lg text-sm font-semibold hover:bg-green-700 disabled:bg-gray-300 disabled:cursor-not-allowed flex items-center justify-center gap-2"
