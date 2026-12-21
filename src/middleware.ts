@@ -46,6 +46,15 @@ function resolveMerchantSlug(request: NextRequest): string {
   return HOSTNAME_TO_SLUG[hostname] ?? DEFAULT_SLUG;
 }
 
+// Behind nginx the container only knows itself as HOSTNAME:PORT (e.g. localhost:3000), so request.url points there.
+// Redirects built from it send visitors to localhost, and a rewrite built from it is treated as an EXTERNAL site and
+// proxied (this is what returned a 500 for signed-out visitors on "/"). Build URLs from what the visitor actually used.
+function publicUrl(path: string, request: NextRequest): URL {
+  const host = (request.headers.get('x-forwarded-host') ?? request.headers.get('host') ?? request.nextUrl.host).split(',')[0].trim();
+  const proto = (request.headers.get('x-forwarded-proto') ?? request.nextUrl.protocol.replace(':', '')).split(',')[0].trim();
+  return new URL(path, `${proto}://${host}`);
+}
+
 // ── Route classification ───────────────────────────────────────────
 // /support and /terms are public and, unlike the auth pages, stay reachable when signed in
 const PUBLIC_ROUTES = ['/login', '/signup', '/forgot-password', '/reset-password', '/change-password', '/store', '/support', '/terms', '/home', '/robots.txt', '/sitemap.xml'];
@@ -85,12 +94,12 @@ export async function middleware(request: NextRequest) {
 
   // Signed-out visitor on a landing host: show the marketing page at "/"
   if (pathname === '/' && !token && isLandingHost(request)) {
-    return withSlug(NextResponse.rewrite(new URL('/home', request.url)));
+    return withSlug(NextResponse.rewrite(publicUrl('/home', request)));
   }
 
   // No token → redirect to login
   if (!token) {
-    const loginUrl = new URL('/login', request.url);
+    const loginUrl = publicUrl('/login', request);
     loginUrl.searchParams.set('redirect', pathname);
     return withSlug(NextResponse.redirect(loginUrl));
   }
@@ -107,7 +116,7 @@ export async function middleware(request: NextRequest) {
 
   // Expired or invalid payload → clear cookie, redirect to login
   if (!payload || new Date(payload.expiresAt) < new Date()) {
-    const loginUrl = new URL('/login', request.url);
+    const loginUrl = publicUrl('/login', request);
     loginUrl.searchParams.set('redirect', pathname);
     const response = NextResponse.redirect(loginUrl);
     response.cookies.delete('session');
@@ -116,7 +125,7 @@ export async function middleware(request: NextRequest) {
 
   // Already authenticated → bounce away from auth routes (e.g. /login)
   if (AUTH_ROUTES.some(route => pathname.startsWith(route))) {
-    return withSlug(NextResponse.redirect(new URL('/', request.url)));
+    return withSlug(NextResponse.redirect(publicUrl('/', request)));
   }
 
   const requiredFeature = Object.entries(FEATURE_GATES).find(([route]) =>
@@ -138,7 +147,7 @@ export async function middleware(request: NextRequest) {
 
   // Super admins are never plan-gated
   if (requiredFeature && !payload.isSuperAdmin && !planLookupFailed && !access?.plan.features.includes(requiredFeature)) {
-    return withSlug(NextResponse.redirect(new URL('/upgrade', request.url)));
+    return withSlug(NextResponse.redirect(publicUrl('/upgrade', request)));
   }
 
   // All good — pass through with slug + user context headers
