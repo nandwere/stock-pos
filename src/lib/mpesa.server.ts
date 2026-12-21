@@ -68,7 +68,7 @@ export function callbackUrl(): string {
   const secret = process.env.MPESA_CALLBACK_SECRET;
   const base = (process.env.APP_BASE_URL || process.env.APP_URL || '').replace(/\/$/, '');
   if (!secret || !base) throw new StkError(503, 'M-Pesa STK Push is not set up on this server yet (APP_BASE_URL / MPESA_CALLBACK_SECRET).');
-  return `${base}/api/mpesa/callback/${secret}`;
+  return `${base}/api/callback/${secret}`;
 }
 
 // ── OAuth token (cached until shortly before it expires) ──────────────

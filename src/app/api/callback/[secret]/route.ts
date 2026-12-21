@@ -17,10 +17,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const expected = process.env.MPESA_CALLBACK_SECRET;
   if (!expected || !same(secret, expected)) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
-  const cb = parseStkCallback(await request.json().catch(() => null));
+  const cb = parseStkCallback(await request.json().catch(() => console.warn('Failed to parse callback body')));
   if (!cb) return NextResponse.json({ ResultCode: 1, ResultDesc: 'Unrecognised payload' }, { status: 400 });
 
   try {
+    console.log('[mpesa callback] applying', cb.checkoutRequestId, cb.resultCode, cb.amount, cb.phone);
     await applyCallback(cb);
   } catch (e) {
     // 500 so Safaricom may retry; applying is idempotent.
