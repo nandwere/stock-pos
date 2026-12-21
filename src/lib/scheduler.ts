@@ -2,14 +2,16 @@
 import cron from 'node-cron';
 
 export function startScheduler() {
+  // In Docker the app can call itself directly instead of going out through the public URL and the reverse proxy.
+  const base = process.env.INTERNAL_APP_URL || process.env.APP_URL;
   cron.schedule('0 8 * * *', async () => {
-    await fetch(`${process.env.APP_URL}/api/cron/credit-reminders`, {
+    await fetch(`${base}/api/cron/credit-reminders`, {
       headers: { 'x-cron-secret': process.env.CRON_SECRET! },
     });
   });
   // Plan renewal reminders, and moving expired plans off paid features
   cron.schedule('0 7 * * *', async () => {
-    await fetch(`${process.env.APP_URL}/api/cron/billing-reminders`, {
+    await fetch(`${base}/api/cron/billing-reminders`, {
       headers: { 'x-cron-secret': process.env.CRON_SECRET! },
     });
   });

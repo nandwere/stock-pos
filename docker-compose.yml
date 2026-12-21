@@ -1,0 +1,30 @@
+# Production stack. Postgres is NOT in here: the app talks to the Postgres already running on the host.
+#
+# network_mode: host means the container shares the host's network, so `localhost:5432` in DATABASE_URL is the host's
+# Postgres and no pg_hba.conf / listen_addresses changes are needed. The app listens on 127.0.0.1:${PORT:-3000};
+# put nginx/Caddy in front of it for https.
+#
+#   IMAGE_TAG=<git sha> docker compose pull && docker compose --profile tools run --rm migrate && docker compose up -d
+services:
+  app:
+    image: ${IMAGE:-ghcr.io/OWNER/stock-pos-system}:${IMAGE_TAG:-latest}
+    container_name: stock-pos
+    network_mode: host
+    env_file: .env
+    environment:
+      HOSTNAME: 127.0.0.1
+      PORT: ${PORT:-3000}
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 20s
+    mem_limit: 768m
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+  # One-off: applies pending Prisma migrations to the host database, then exits.
+  migrate:
+    image: ${IMAGE:-ghcr.io/OWNER/stock-pos-system}:${IMAGE_TAG:-latest}-migrate
+    network_mode: host
+    env_file: .env
+    profiles: ["tools"]

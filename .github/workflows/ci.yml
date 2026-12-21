@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches-ignore: [main]   # main is covered by the deploy workflow, which runs these same checks first
+  workflow_call:              # reused by deploy.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:            # CI only: proves the migrations apply to an empty database. Production uses the host's Postgres.
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: ci, POSTGRES_PASSWORD: ci, POSTGRES_DB: ci }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U ci" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci?schema=public
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: yarn }
+      - run: yarn install --frozen-lockfile
+      - run: npx prisma validate
+      - run: npx prisma generate
+      - name: Migrations apply cleanly
+        run: npx prisma migrate deploy
+      - name: schema.prisma and migrations agree (no forgotten migration)
+        run: npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
+      - name: Type check
+        run: npx tsc --noEmit
+      - name: Lint
+        run: yarn lint
+        continue-on-error: true   # existing lint debt should not block deploys; remove this line once the codebase is clean
+      - name: Build
+        run: yarn build

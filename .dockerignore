@@ -1,0 +1,17 @@
+node_modules
+.next
+.git
+.github
+.env*
+!.env.example
+*.md
+!README.md
+.DS_Store
+__MACOSX
+npm-debug.log*
+yarn-error.log*
+coverage
+deploy
+docker-compose*.yml
+Dockerfile
+ecosystem.config.js
