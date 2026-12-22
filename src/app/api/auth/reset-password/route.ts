@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
   }
 
   // Mark OTP as used and update password atomically
-  await prisma.$transaction([
+  const [, resetUser] = await prisma.$transaction([
     prisma.otpCode.update({
       where: { id: otp.id },
       data:  { usedAt: new Date() },
@@ -44,6 +44,8 @@ export async function POST(request: NextRequest) {
       data:  { password: await bcrypt.hash(password, 10) },
     }),
   ]);
+  // A reset means the old password may be compromised: sign out everywhere
+  await prisma.userSession.updateMany({ where: { userId: resetUser.id, revokedAt: null }, data: { revokedAt: new Date() } });
 
   return NextResponse.json({ success: true });
 }

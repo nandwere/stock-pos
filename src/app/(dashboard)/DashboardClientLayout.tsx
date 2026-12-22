@@ -9,6 +9,7 @@ import { ToastProvider } from '@/components/ui/toast-provider';
 import { usePathname } from 'next/navigation';
 import { useEffect } from 'react';
 import { CurrentUser } from '@/lib/auth';
+import PreferencesSync from '@/components/PreferencesSync';
 
 export default function DashboardClientLayout({
     children,
@@ -51,6 +52,7 @@ export default function DashboardClientLayout({
                 />
 
                 <main className="flex-1 overflow-y-auto p-4">
+                    <PreferencesSync />
                     <BillingBanner />
                     <ToastProvider>{children}</ToastProvider>
                 </main>

@@ -210,8 +210,10 @@ model User {
   updatedAt  DateTime @updatedAt
   passwordChangedAt  DateTime @default(now())
   mustChangePassword Boolean  @default(false)
+  preferences        Json?    // appearance synced across devices: { theme, fontSize, primary }
 
   merchant         Merchant          @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  sessions         UserSession[]
   sales            Sale[]
   stockCounts      StockCount[]
   adjustments      StockAdjustment[]
@@ -233,6 +235,24 @@ model User {
   @@index([merchantId])
   @@index([merchantId, roleId])
   @@index([email])
+}
+
+// One row per sign-in (device). The session cookie carries this id; revoking the row signs that device out.
+model UserSession {
+  id         String    @id @default(cuid())
+  userId     String
+  merchantId String
+  device     String?   // e.g. "Chrome on Windows"
+  userAgent  String?
+  ip         String?
+  createdAt  DateTime  @default(now())
+  lastSeenAt DateTime  @default(now())
+  expiresAt  DateTime
+  revokedAt  DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt, expiresAt])
 }
 
 model Category {

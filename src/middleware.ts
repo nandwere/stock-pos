@@ -4,6 +4,7 @@ import type { NextRequest } from 'next/server';
 import { verifyToken } from '@/lib/auth';
 import type { Feature } from './lib/plans';
 import { getMerchantAccess } from './lib/plans.server';
+import { isSessionActive } from './lib/sessions.server';
 
 export const runtime = 'nodejs';
 
@@ -121,6 +122,20 @@ export async function middleware(request: NextRequest) {
     const response = NextResponse.redirect(loginUrl);
     response.cookies.delete('session');
     return withSlug(response);
+  }
+
+  // Signed out remotely (Settings → Devices)? Checked at most every 10s per device here;
+  // API routes check on every request. Fail open: a lookup problem must not lock everyone out.
+  if (payload.sid) {
+    let active = true;
+    try { active = await isSessionActive(payload.sid, 10_000); } catch (err) { console.error('[middleware] session check failed:', err); }
+    if (!active) {
+      const loginUrl = publicUrl('/login', request);
+      loginUrl.searchParams.set('redirect', pathname);
+      const response = NextResponse.redirect(loginUrl);
+      response.cookies.delete('session');
+      return withSlug(response);
+    }
   }
 
   // Already authenticated → bounce away from auth routes (e.g. /login)

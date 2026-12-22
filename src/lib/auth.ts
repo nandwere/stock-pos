@@ -8,6 +8,7 @@ import { MerchantPlan, SessionPayload, UserRole } from '@/types';
 import { prisma } from '@/lib/prisma';
 import { getSecuritySettings, passwordExpired, sendLoginOtp } from './security.server';
 import { redirect } from 'next/navigation';
+import { createSessionRecord, isSessionActive } from './sessions.server';
 
 const secret = new TextEncoder().encode(
   process.env.JWT_SECRET || 'your-secret-key-change-in-production'
@@ -60,6 +61,8 @@ export async function createSession(user: CurrentUser) {
     isSuperAdmin: user.isSuperAdmin,
     role: user.role
   };
+  const sid = await createSessionRecord(user.id, user.merchantId, expiresAt);
+  if (sid) payload.sid = sid;
 
   const token = await createToken(payload);
 
@@ -81,8 +84,17 @@ export async function getSession(): Promise<SessionPayload | null> {
     return null;
   }
 
+  // Signed out from another device (or from Settings)? Tokens issued before device tracking have no sid.
+  if (payload.sid && !(await sessionStillActive(payload.sid))) return null;
+
   return payload;
 }
+
+// One database check per request, however many times getSession() is called
+const sessionStillActive = cache(async (sid: string): Promise<boolean> => {
+  try { return await isSessionActive(sid); }
+  catch (e) { console.error('[auth] session check failed, letting the request through:', e); return true; }
+});
 
 /**
  * Get current user
@@ -133,7 +145,13 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
  * Destroy session
  */
 export async function destroySession() {
-  (await cookies()).delete(COOKIE_NAME);
+  const store = await cookies();
+  const token = store.get(COOKIE_NAME)?.value;
+  const payload = token ? await verifyToken(token) : null;
+  if (payload?.sid) {
+    await prisma.userSession.updateMany({ where: { id: payload.sid, revokedAt: null }, data: { revokedAt: new Date() } }).catch(() => { });
+  }
+  store.delete(COOKIE_NAME);
 }
 
 /**

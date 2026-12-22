@@ -58,6 +58,7 @@ export interface SessionPayload {
   roleId: string;
   isSuperAdmin: boolean;
   role: { id: string; name: string; level: number; isAdmin: boolean };
+  sid?: string;   // UserSession id; absent on sessions issued before device tracking
 }
 
 export interface Category {
