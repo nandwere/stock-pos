@@ -1,4 +1,6 @@
-// src/lib/theme.ts — client-side theme, font size and primary colour, stored per browser.
+// src/lib/theme.ts — theme, font size and primary colour.
+// Applied from localStorage before first paint (no flash), and saved to the user's account so the
+// same look follows them to every device (see PreferencesSync).
 export type ThemeMode = 'light' | 'dark' | 'auto';
 export type FontSize = 'small' | 'medium' | 'large';
 
@@ -32,8 +34,37 @@ export function applyFontSize(size: FontSize) {
   document.documentElement.style.fontSize = FONT_PX[size] + 'px';
 }
 
-export function setTheme(mode: ThemeMode) { write(THEME_KEY, mode); applyTheme(mode); }
-export function setFontSize(size: FontSize) { write(FONT_KEY, size); applyFontSize(size); }
+// ── Sync with the account ───────────────────────────────────────────────────
+export type Prefs = { theme: ThemeMode; fontSize: FontSize; primary: string };
+let pending: Partial<Prefs> = {};
+let pushTimer: ReturnType<typeof setTimeout> | null = null;
+let lastLocalChange = 0;
+
+/** Save a local change to the account (batched, so dragging a colour picker is one request). */
+export function pushPrefs(p: Partial<Prefs>) {
+  lastLocalChange = Date.now();
+  pending = { ...pending, ...p };
+  if (pushTimer) clearTimeout(pushTimer);
+  pushTimer = setTimeout(() => {
+    const body = pending; pending = {};
+    fetch('/api/me/preferences', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => { });
+  }, 500);
+}
+export function getLocalPrefs(): Prefs { return { theme: getTheme(), fontSize: getFontSize(), primary: getPrimary() }; }
+
+/** Take preferences saved on another device. Skipped while this device is mid-change, so it never fights the user. */
+export function adoptPrefs(p: Partial<Prefs>) {
+  if (Object.keys(pending).length > 0 || Date.now() - lastLocalChange < 5000) return;
+  let changed = false;
+  if (p.theme && p.theme !== getTheme()) { write(THEME_KEY, p.theme); applyTheme(p.theme); changed = true; }
+  if (p.fontSize && p.fontSize !== getFontSize()) { write(FONT_KEY, p.fontSize); applyFontSize(p.fontSize); changed = true; }
+  const primary = p.primary && normalizeHex(p.primary);
+  if (primary && primary !== getPrimary()) { storePrimary(primary); changed = true; }
+  if (changed) window.dispatchEvent(new Event('prefs-changed'));
+}
+
+export function setTheme(mode: ThemeMode) { write(THEME_KEY, mode); applyTheme(mode); pushPrefs({ theme: mode }); }
+export function setFontSize(size: FontSize) { write(FONT_KEY, size); applyFontSize(size); pushPrefs({ fontSize: size }); }
 
 // ── Primary colour ──────────────────────────────────────────────────────────
 // The app is styled with Tailwind's blue-* classes. Tailwind v4 builds those from --color-blue-*
@@ -91,11 +122,12 @@ export function applyPrimary(hex: string) {
     else style.setProperty(`--color-blue-${shade}`, palette[shade]);
   }
 }
-export function setPrimary(hex: string) {
+function storePrimary(hex: string) {
   if (hex === DEFAULT_PRIMARY) { write(PRIMARY_KEY, ''); write(PALETTE_KEY, ''); }
   else { write(PRIMARY_KEY, hex); write(PALETTE_KEY, JSON.stringify(buildPalette(hex))); }
   applyPrimary(hex);
 }
+export function setPrimary(hex: string) { storePrimary(hex); pushPrefs({ primary: hex }); }
 
 /** Runs before first paint (inlined in <head>) so there is no light flash in dark mode. */
 export const THEME_INIT_SCRIPT = `(function(){try{

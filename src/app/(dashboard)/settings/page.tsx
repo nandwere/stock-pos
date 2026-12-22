@@ -936,6 +936,13 @@ function AppearanceTab() {
     useEffect(() => {
         setTheme(getTheme()); setFontSizeState(getFontSize());
         const p = getPrimary(); setPrimaryState(p); setCustomText(p);
+        // Another device changed the look: follow it
+        const reload = () => {
+            setTheme(getTheme()); setFontSizeState(getFontSize());
+            const q = getPrimary(); setPrimaryState(q); setCustomText(q);
+        };
+        window.addEventListener('prefs-changed', reload);
+        return () => window.removeEventListener('prefs-changed', reload);
     }, []);
 
     function pickPrimary(hex: string) {
@@ -964,7 +971,7 @@ function AppearanceTab() {
             </div>
             <div className="mb-6">
                 <label className="block text-sm font-medium text-gray-700 mb-1">Primary color</label>
-                <p className="text-xs text-gray-500 mb-3">Buttons, links, highlights and the active menu item. Applies on this device.</p>
+                <p className="text-xs text-gray-500 mb-3">Buttons, links, highlights and the active menu item. Saved to your account, so it follows you to every device.</p>
                 <div className="flex flex-wrap gap-3">
                     {PRIMARY_PRESETS.map(c => (
                         <button key={c.hex} type="button" onClick={() => pickPrimary(c.hex)} title={c.label} aria-label={c.label}

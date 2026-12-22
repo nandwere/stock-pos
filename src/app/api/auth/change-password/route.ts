@@ -2,7 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
-import { getCurrentUser } from '@/lib/auth';
+import { getCurrentUser, getSession } from '@/lib/auth';
 import { validatePassword } from '@/lib/password-policy';
 
 export async function POST(request: NextRequest) {
@@ -27,6 +27,12 @@ export async function POST(request: NextRequest) {
   await prisma.user.update({
     where: { id: me.id },
     data: { password: await bcrypt.hash(newPassword, 10), passwordChangedAt: new Date(), mustChangePassword: false },
+  });
+  // A new password signs out every other device; this one stays signed in
+  const current = (await getSession())?.sid;
+  await prisma.userSession.updateMany({
+    where: { userId: me.id, revokedAt: null, ...(current ? { id: { not: current } } : {}) },
+    data: { revokedAt: new Date() },
   });
   return NextResponse.json({ success: true });
 }

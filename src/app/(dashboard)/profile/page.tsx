@@ -3,6 +3,7 @@ import { getCurrentUser } from '@/lib/auth';
 import { ProfileForm } from '@/components/profile/ProfileForm';
 import { PasswordChangeForm } from '@/components/profile/PasswordChangeForm';
 import { ActivityLog } from '@/components/profile/ActivityLog';
+import { DevicesCard } from '@/components/profile/DevicesCard';
 import { User, Shield, Activity, Bell } from 'lucide-react';
 
 export default async function ProfilePage() {
@@ -60,6 +61,8 @@ export default async function ProfilePage() {
           </div>
         </div>
       </div>
+
+      <DevicesCard />
 
       {/* Tabs Section */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
