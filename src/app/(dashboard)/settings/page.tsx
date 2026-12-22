@@ -121,21 +121,21 @@ function SettingsContent() {
     }
 
     return (
-        <div className="p-6 max-w-8xl mx-auto">
+        <div className="p-3 sm:p-6 max-w-8xl mx-auto">
             <div className="mb-6">
                 <h1 className="text-2xl font-bold text-gray-900">Settings</h1>
                 <p className="text-gray-600 mt-1">Manage your system configuration</p>
             </div>
 
-            <div className="flex gap-6">
-                {/* Sidebar */}
-                <div className="w-64 flex-shrink-0">
-                    <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
+            <div className="flex flex-col md:flex-row gap-4 md:gap-6">
+                {/* Tabs: a scrollable strip on phones, a sidebar from md up */}
+                <div className="w-full md:w-64 md:flex-shrink-0">
+                    <div className="bg-white rounded-lg border border-gray-200 overflow-x-auto md:overflow-hidden flex md:block">
                         {visibleTabs.map(tab => {
                             const Icon = tab.icon;
                             return (
                                 <button key={tab.id} onClick={() => setActiveTab(tab.id)}
-                                    className={`w-full flex items-center gap-3 px-4 py-3 text-left transition-colors border-l-4 ${activeTab === tab.id
+                                    className={`md:w-full shrink-0 whitespace-nowrap flex items-center gap-3 px-4 py-3 text-left transition-colors border-b-4 md:border-b-0 md:border-l-4 ${activeTab === tab.id
                                         ? 'bg-blue-50 text-blue-700 border-blue-700'
                                         : 'text-gray-700 hover:bg-gray-50 border-transparent'
                                         }`}>
@@ -149,7 +149,7 @@ function SettingsContent() {
 
                 {/* Content panel */}
                 <div className="flex-1 min-w-0">
-                    <div className="bg-white rounded-lg border border-gray-200 p-6">
+                    <div className="bg-white rounded-lg border border-gray-200 p-4 sm:p-6">
                         {saveMutation.isError && (
                             <div className="mb-5 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">
                                 {(saveMutation.error as Error).message}
@@ -475,8 +475,8 @@ function UserManagementTab() {
                     <Users className="w-4 h-4" /> Add User
                 </Link>
             }>
-            <div className="border border-gray-200 rounded-lg overflow-hidden">
-                <table className="w-full">
+            <div className="border border-gray-200 rounded-lg overflow-x-auto">
+                <table className="w-full min-w-[640px]">
                     <thead className="bg-gray-50 border-b border-gray-200">
                         <tr>
                             {['Name', 'Email', 'Role', 'Status', 'Actions'].map(h => (
@@ -722,9 +722,9 @@ function CatalogTab() {
                         </button>
                     </div>
 
-                    <div className="divide-y divide-gray-100">
+                    <div className="divide-y divide-gray-100 overflow-x-auto">
                         {g.permissions.map((p, pi) => (
-                            <div key={pi} className="grid grid-cols-12 gap-2 items-center p-3">
+                            <div key={pi} className="grid grid-cols-12 gap-2 items-center p-3 min-w-[760px]">
                                 <div className="col-span-3"><Input value={p.key} disabled={!p.isNew} onChange={v => patchPerm(gi, pi, { key: v })} placeholder="invoices.view" /></div>
                                 <div className="col-span-3"><Input value={p.label} onChange={v => patchPerm(gi, pi, { label: v })} placeholder="Label" /></div>
                                 <div className="col-span-2"><Select value={String(gi)} onChange={v => movePerm(gi, pi, Number(v))} options={groupOptions} /></div>
@@ -837,9 +837,9 @@ function RolesTab() {
                     <Plus className="w-4 h-4" /> New role
                 </button>
             }>
-            <div className="flex gap-6">
+            <div className="flex flex-col md:flex-row gap-4 md:gap-6">
                 {/* Role list */}
-                <div className="w-56 shrink-0 border border-gray-200 rounded-lg overflow-hidden self-start">
+                <div className="w-full md:w-56 md:shrink-0 border border-gray-200 rounded-lg overflow-hidden self-start">
                     {data.roles.map(r => (
                         <button key={r.id} onClick={() => { setErr(''); setSelectedId(r.id); }}
                             className={`w-full text-left px-4 py-3 border-l-4 border-b border-b-gray-100 ${selectedId === r.id ? 'bg-blue-50 border-l-blue-700' : 'border-l-transparent hover:bg-gray-50'}`}>
@@ -1092,7 +1092,7 @@ function Section({ title, description, action, children }: {
 }) {
     return (
         <div className="space-y-5">
-            <div className="flex items-start justify-between mb-1">
+            <div className="flex flex-wrap items-start justify-between gap-3 mb-1">
                 <div>
                     <h2 className="text-lg font-semibold text-gray-900">{title}</h2>
                     {description && <p className="text-sm text-gray-500 mt-0.5">{description}</p>}

@@ -1,12 +1,16 @@
 // app/api/admin/orders/[id]/status/route.ts
 import { NextRequest, NextResponse } from 'next/server';
 import { requireStaffUser } from '@/lib/adminAuth';
+import { hasPermission } from '@/lib/auth';
 import { advanceOrderStatus, cancelOrder, deliverOrder, OrderError } from '@/lib/orderService';
 
 type Action = 'CONFIRM' | 'OUT_FOR_DELIVERY' | 'DELIVER' | 'CANCEL';
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
+    if (!(await hasPermission('orders.view'))) {
+      return NextResponse.json({ error: 'You do not have permission to change orders.' }, { status: 403 });
+    }
     const staff = await requireStaffUser(req);
     const { id } = await params;
     const body = await req.json();

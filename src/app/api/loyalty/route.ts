@@ -5,7 +5,7 @@ import { requireFeature } from '@/lib/plan-guard';
 
 export async function GET() {
   try {
-    const s = await requireSession();
+    const s = await requireSession('loyalty.manage');
     await requireFeature(s.merchantId, 'loyalty');
     const program = await prisma.loyaltyProgram.upsert({
       where: { merchantId: s.merchantId }, create: { merchantId: s.merchantId }, update: {},

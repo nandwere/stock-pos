@@ -236,9 +236,9 @@ export default function UsersPage() {
   }, {});
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="p-3 sm:p-6 space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="p-2 bg-blue-100 rounded-lg">
             <Users className="w-6 h-6 text-blue-600" />
@@ -258,7 +258,7 @@ export default function UsersPage() {
       </div>
 
       {/* Summary */}
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 min-[420px]:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
         {Object.entries(byRole).map(([name, count]) => (
           <div key={name} className="bg-white rounded-lg border border-gray-200 p-4 flex items-center gap-3">
             <span className="px-2 py-1 text-xs font-semibold rounded-full bg-blue-100 text-blue-800">{name}</span>
@@ -280,13 +280,13 @@ export default function UsersPage() {
       </div>
 
       {/* Table */}
-      <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
+      <div className="bg-white rounded-lg border border-gray-200 overflow-x-auto">
         {isLoading ? (
           <div className="flex items-center justify-center h-48">
             <Loader2 className="w-8 h-8 text-blue-600 animate-spin" />
           </div>
         ) : (
-          <table className="w-full">
+          <table className="w-full min-w-[760px]">
             <thead className="bg-gray-50 border-b border-gray-200">
               <tr>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">User</th>

@@ -7,7 +7,9 @@ import { hasPermission } from '@/lib/auth';
 
 export async function GET(req: NextRequest) {
   try {
-    hasPermission('orders.manage')
+    if (!(await hasPermission('orders.view'))) {
+      return NextResponse.json({ error: 'You do not have permission to view orders.' }, { status: 403 });
+    }
     const staff = await requireStaffUser(req);
 
     const { searchParams } = req.nextUrl;
