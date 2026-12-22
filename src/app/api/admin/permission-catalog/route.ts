@@ -1,5 +1,6 @@
 
 // src/app/api/admin/permission-catalog/route.ts
+import { withAudit } from '@/lib/audit.server';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { hasPermission } from '@/lib/auth';
@@ -15,7 +16,7 @@ export async function GET() {
   return NextResponse.json({ groups: await getCatalogForClient() });
 }
 
-export async function PUT(request: NextRequest) {
+async function __PUT(request: NextRequest) {
   if (!(await hasPermission('catalog.manage'))) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
   const { groups } = await request.json();
@@ -81,3 +82,5 @@ export async function PUT(request: NextRequest) {
   invalidateCatalog();
   return NextResponse.json({ success: true });
 }
+
+export const PUT = withAudit(__PUT);

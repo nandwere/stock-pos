@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import {
   LayoutDashboard, Package, ShoppingCart, ClipboardList, BarChart3, Users,
-  Settings, Tag, ShoppingBag, Building2, CreditCard, ChevronDown, Receipt, LifeBuoy, Handshake, Smartphone,
+  Settings, Tag, ShoppingBag, Building2, CreditCard, ChevronDown, Receipt, LifeBuoy, Handshake, Smartphone, ShieldCheck,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useSettings } from '@/lib/hooks/use-settings';
@@ -60,6 +60,13 @@ const navigationItems: NavItem[] = [
     icon: Smartphone,
     group: 'main',
     permission: 'float.record'
+  },
+  {
+    href: '/mpesa-payments',
+    label: 'M-Pesa Payments',
+    icon: Receipt,
+    group: 'main',
+    permission: 'reports.view'
   },
   {
     href: '/sales/credit',
@@ -179,6 +186,13 @@ const navigationItems: NavItem[] = [
     icon: CreditCard,
     group: 'payment',
     permission: 'plans.manage',
+  },
+  {
+    href: '/audit-log',
+    label: 'Audit log',
+    icon: ShieldCheck,
+    group: 'management',
+    adminOnly: true
   },
   {
     href: '/loyalty',

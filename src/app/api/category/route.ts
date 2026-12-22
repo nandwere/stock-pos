@@ -1,4 +1,5 @@
 // src/app/api/category/route.ts
+import { withAudit } from '@/lib/audit.server';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSession, hasPermission } from '@/lib/auth';
@@ -45,7 +46,7 @@ export async function GET(request: NextRequest) {
   }
 }
 
-export async function POST(request: NextRequest) {
+async function __POST(request: NextRequest) {
   try {
     const session = await getSession();
     if (!session) {
@@ -87,3 +88,5 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Failed to create category' }, { status: 500 });
   }
 }
+
+export const POST = withAudit(__POST);

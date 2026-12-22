@@ -237,6 +237,28 @@ model User {
   @@index([email])
 }
 
+// Append-only trail of changes and security events. Nothing in the app updates or deletes these rows.
+model AuditLog {
+  id         String   @id @default(cuid())
+  merchantId String?
+  userId     String?
+  userName   String?  // snapshot, so the entry still reads correctly if the user is renamed or removed
+  action     String   // machine key, e.g. "sales.create", "auth.login_failed"
+  summary    String   // what a person reads
+  entity     String?
+  entityId   String?
+  method     String?
+  path       String?
+  status     Int?
+  ip         String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([merchantId, createdAt])
+  @@index([merchantId, userId, createdAt])
+  @@index([merchantId, entity, createdAt])
+}
+
 // One row per sign-in (device). The session cookie carries this id; revoking the row signs that device out.
 model UserSession {
   id         String    @id @default(cuid())

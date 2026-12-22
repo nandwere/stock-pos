@@ -1,11 +1,12 @@
 // POST /api/float/transactions → record a deposit, withdrawal, float purchase, bank movement, …
+import { withAudit } from '@/lib/audit.server';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { handleError, HttpError } from '@/lib/api-guard';
 import { requireFloatActor, floatStoreId, loadSessionSummary } from '@/lib/float.server';
 import { isAgentTxnType, TXN_EFFECT, NEEDS_PHONE, round2 } from '@/lib/float';
 
-export async function POST(req: Request) {
+async function __POST(req: Request) {
   try {
     const a = await requireFloatActor(['float.record']);
     const b = await req.json();
@@ -54,3 +55,5 @@ export async function POST(req: Request) {
     }
   } catch (e) { return handleError(e); }
 }
+
+export const POST = withAudit(__POST);

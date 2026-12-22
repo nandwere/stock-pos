@@ -1,5 +1,6 @@
 // POST /api/billing/invoices/:id/stk  { phone } — pay a plan invoice with an STK Push to the platform's shortcode.
 // On success the callback settles the invoice (marks it PAID, receipt number, plan + expiry), so no manual review is needed.
+import { withAudit } from '@/lib/audit.server';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getActor } from '@/lib/auth';
@@ -9,7 +10,7 @@ import { startStk, StkError, stkView } from '@/lib/mpesa.server';
 
 const err = (error: string, status = 400) => NextResponse.json({ error }, { status });
 
-export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function __POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const actor = await getActor();
     if (!actor) return err('Unauthorized', 401);
@@ -44,3 +45,5 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return err('Could not start the M-Pesa payment', 500);
   }
 }
+
+export const POST = withAudit(__POST);

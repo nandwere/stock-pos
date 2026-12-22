@@ -1,5 +1,6 @@
 // GET  /api/float/sessions   → history of float sessions (float.view)
 // POST /api/float/sessions   → open the store's float for the day (float.record)
+import { withAudit } from '@/lib/audit.server';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { handleError, HttpError } from '@/lib/api-guard';
@@ -35,7 +36,7 @@ export async function GET(req: Request) {
   } catch (e) { return handleError(e); }
 }
 
-export async function POST(req: Request) {
+async function __POST(req: Request) {
   try {
     const a = await requireFloatActor(['float.record']);
     const b = await req.json();
@@ -55,3 +56,5 @@ export async function POST(req: Request) {
     }
   } catch (e) { return handleError(e); }
 }
+
+export const POST = withAudit(__POST);

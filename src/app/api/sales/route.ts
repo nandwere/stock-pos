@@ -1,3 +1,4 @@
+import { withAudit } from '@/lib/audit.server';
 import { packSaving } from '@/lib/pack-pricing';
 import { NextRequest, NextResponse } from 'next/server';
 import { addDays, isYmd, zonedDayStart } from '@/lib/reports/dates';
@@ -22,7 +23,7 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
 // because client-side validation is a UX nicety, not a guarantee.
 const isValidPhone = (phone: string) => /^\+?\d{7,15}$/.test(phone.trim());
 
-export async function POST(request: NextRequest) {
+async function __POST(request: NextRequest) {
   try {
     const session = await getSession();
     if (!session) {
@@ -449,3 +450,5 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Failed to fetch sales' }, { status: 500 });
   }
 }
+
+export const POST = withAudit(__POST);

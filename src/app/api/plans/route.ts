@@ -1,3 +1,4 @@
+import { withAudit } from '@/lib/audit.server';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getActor, getSession } from '@/lib/auth';
@@ -30,7 +31,7 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({ data: plans });
 }
 
-export async function POST(request: NextRequest) {
+async function __POST(request: NextRequest) {
   const actor = await getActor();
   if (!actor) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   if (!actor.can('plans.manage')) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
@@ -57,3 +58,5 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Failed to create plan' }, { status: 500 });
   }
 }
+
+export const POST = withAudit(__POST);

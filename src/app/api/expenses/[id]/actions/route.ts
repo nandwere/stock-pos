@@ -1,10 +1,11 @@
+import { withAudit } from '@/lib/audit.server';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getActor } from '@/lib/auth';
 import { canActOnExpense } from '@/lib/expense-guard';
 import { resolveStoreId, StoreAccessError } from '@/lib/store-access';
 
-export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function __POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const actor = await getActor();
   if (!actor) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
@@ -129,3 +130,5 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       return NextResponse.json({ error: `Unknown action: ${action}` }, { status: 400 });
   }
 }
+
+export const POST = withAudit(__POST);

@@ -1,4 +1,5 @@
 // app/api/admin/products/[id]/image/route.ts
+import { withAudit } from '@/lib/audit.server';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireStaffUser } from '@/lib/adminAuth';
@@ -19,7 +20,7 @@ function errorResponse(err: unknown, label: string) {
 
 // POST multipart/form-data { file }   → upload to Cloudinary
 // POST application/json   { url }     → use an image link as-is (no upload)
-export async function POST(req: NextRequest, { params }: Ctx) {
+async function __POST(req: NextRequest, { params }: Ctx) {
   try {
     const staff = await requireStaffUser(req);
     const { id } = await params;
@@ -60,7 +61,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
 }
 
 // DELETE → remove the product's image
-export async function DELETE(req: NextRequest, { params }: Ctx) {
+async function __DELETE(req: NextRequest, { params }: Ctx) {
   try {
     const staff = await requireStaffUser(req);
     const { id } = await params;
@@ -76,3 +77,6 @@ export async function DELETE(req: NextRequest, { params }: Ctx) {
     return errorResponse(err, '[product image delete]');
   }
 }
+
+export const POST = withAudit(__POST);
+export const DELETE = withAudit(__DELETE);

@@ -1,3 +1,4 @@
+import { withAudit } from '@/lib/audit.server';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getActor } from '@/lib/auth';
@@ -44,7 +45,7 @@ export async function GET(request: NextRequest) {
 // ── PUT /api/settings ─────────────────────────────────────────────────────────
 // Splits the payload: merchant fields → Merchant table, the rest → Settings table
 
-export async function PUT(request: NextRequest) {
+async function __PUT(request: NextRequest) {
   const actor = await getActor();
   if (!actor) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
@@ -97,3 +98,5 @@ export async function PUT(request: NextRequest) {
     return NextResponse.json({ error: 'Failed to save settings' }, { status: 500 });
   }
 }
+
+export const PUT = withAudit(__PUT);

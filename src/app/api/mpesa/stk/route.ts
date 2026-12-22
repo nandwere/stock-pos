@@ -1,6 +1,7 @@
 // POST /api/mpesa/stk  { purpose: 'SALE' | 'REPAYMENT', amount, phone, storeId?, saleId? }
 // Cashier-side: sends an STK Push to the customer's phone. The browser then polls GET /api/mpesa/stk/:id, and the
 // sale / repayment is recorded with { stkPaymentId } once the prompt shows SUCCESS (see /api/sales and /api/sales/:id/repay).
+import { withAudit } from '@/lib/audit.server';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getCurrentUser, getSession } from '@/lib/auth';
@@ -11,7 +12,7 @@ import { startStk, StkError, stkView } from '@/lib/mpesa.server';
 
 const err = (error: string, status = 400) => NextResponse.json({ error }, { status });
 
-export async function POST(request: NextRequest) {
+async function __POST(request: NextRequest) {
   try {
     const session = await getSession();
     const user = await getCurrentUser();
@@ -70,3 +71,5 @@ export async function GET() {
     platformAvailable: Boolean(serverReady && e.MPESA_CONSUMER_KEY && e.MPESA_CONSUMER_SECRET && e.MPESA_SHORTCODE && e.MPESA_PASSKEY),
   });
 }
+
+export const POST = withAudit(__POST);

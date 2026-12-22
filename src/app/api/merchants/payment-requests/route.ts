@@ -1,3 +1,4 @@
+import { withAudit } from '@/lib/audit.server';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getActor, getSession } from '@/lib/auth';
@@ -40,7 +41,7 @@ export async function GET(request: NextRequest) {
 }
 
 // A merchant submits an M-Pesa code for a plan upgrade.
-export async function POST(request: NextRequest) {
+async function __POST(request: NextRequest) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
@@ -81,3 +82,5 @@ export async function POST(request: NextRequest) {
 
   return NextResponse.json({ success: true });
 }
+
+export const POST = withAudit(__POST);

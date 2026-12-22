@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
 import { getCurrentUser, getSession } from '@/lib/auth';
+import { recordAudit } from '@/lib/audit.server';
 import { validatePassword } from '@/lib/password-policy';
 
 export async function POST(request: NextRequest) {
@@ -34,5 +35,6 @@ export async function POST(request: NextRequest) {
     where: { userId: me.id, revokedAt: null, ...(current ? { id: { not: current } } : {}) },
     data: { revokedAt: new Date() },
   });
+  await recordAudit({ merchantId: me.merchantId, userId: me.id, userName: me.name, action: 'auth.password_changed', summary: 'Changed their password', entity: 'auth' });
   return NextResponse.json({ success: true });
 }

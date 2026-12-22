@@ -1,4 +1,5 @@
 // src/app/api/inventory/route.ts
+import { withAudit } from '@/lib/audit.server';
 import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
@@ -85,7 +86,7 @@ export async function GET(request: NextRequest) {
   }
 }
 
-export async function POST(request: NextRequest) {
+async function __POST(request: NextRequest) {
   try {
     const session = await getSession();
     if (!session) {
@@ -220,3 +221,5 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Failed to create product' }, { status: 500 });
   }
 }
+
+export const POST = withAudit(__POST);

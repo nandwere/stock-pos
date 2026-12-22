@@ -1,5 +1,6 @@
 // app/api/merchant/settings/route.ts
 
+import { withAudit } from '@/lib/audit.server';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getActor } from '@/lib/auth';
@@ -21,7 +22,7 @@ export async function GET(request: NextRequest) {
 }
 
 // Accepts a partial { key: value } object and upserts each entry
-export async function PATCH(request: NextRequest) {
+async function __PATCH(request: NextRequest) {
   const actor = await getActor();
   if (!actor) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
@@ -46,3 +47,5 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ error: 'Failed to save settings' }, { status: 500 });
   }
 }
+
+export const PATCH = withAudit(__PATCH);

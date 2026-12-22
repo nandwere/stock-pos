@@ -11,7 +11,7 @@ interface ActivityLogProps {
 
 interface Activity {
   id: string;
-  type: 'sale' | 'stock_count' | 'inventory_update' | 'login';
+  type: 'sale' | 'stock_count' | 'inventory_update' | 'login' | 'other';
   description: string;
   timestamp: Date;
   metadata?: any;
@@ -27,33 +27,8 @@ export function ActivityLog({ userId }: ActivityLogProps) {
   const { data: activities = [], isLoading, error } = useQuery({
     queryKey: ['user-activity', userId],
     queryFn: () => fetchUserActivity(userId),
-    // Placeholder data for demo
-    placeholderData: [
-      {
-        id: '1',
-        type: 'sale',
-        description: 'Processed sale #SALE-240201-001',
-        timestamp: new Date(Date.now() - 1000 * 60 * 30), // 30 mins ago
-      },
-      {
-        id: '2',
-        type: 'stock_count',
-        description: 'Completed daily stock count',
-        timestamp: new Date(Date.now() - 1000 * 60 * 60 * 2), // 2 hours ago
-      },
-      {
-        id: '3',
-        type: 'inventory_update',
-        description: 'Updated product: Coca Cola 500ml',
-        timestamp: new Date(Date.now() - 1000 * 60 * 60 * 5), // 5 hours ago
-      },
-      {
-        id: '4',
-        type: 'login',
-        description: 'Logged in to the system',
-        timestamp: new Date(Date.now() - 1000 * 60 * 60 * 8), // 8 hours ago
-      },
-    ] as Activity[],
+    enabled: !!userId,
+    refetchInterval: 60_000,
   });
 
   const getActivityIcon = (type: Activity['type']) => {
@@ -71,7 +46,7 @@ export function ActivityLog({ userId }: ActivityLogProps) {
     }
   };
 
-  if (isLoading) {
+  if (isLoading && !!userId) {
     return (
       <div className="flex justify-center py-8">
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600" />

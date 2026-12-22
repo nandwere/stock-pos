@@ -1,4 +1,5 @@
 // app/api/customers/[id]/adjust/route.ts
+import { withAudit } from '@/lib/audit.server';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireSession, handleError } from '@/lib/api-guard';
@@ -6,7 +7,7 @@ import { requireFeature } from '@/lib/plan-guard';
 import { getCurrentUser } from '@/lib/auth';
 import { adjustPoints, LoyaltyError } from '@/lib/loyalty';
 
-export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
+async function __POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const s = await requireSession('loyalty.manage');   // consider a stricter 'loyalty.adjust' for OWNER/MANAGER
     await requireFeature(s.merchantId, 'loyalty');
@@ -36,3 +37,5 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return handleError(e);
   }
 }
+
+export const POST = withAudit(__POST);

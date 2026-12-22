@@ -9,6 +9,7 @@ import { prisma } from '@/lib/prisma';
 import { getSecuritySettings, passwordExpired, sendLoginOtp } from './security.server';
 import { redirect } from 'next/navigation';
 import { createSessionRecord, isSessionActive } from './sessions.server';
+import { recordAudit } from './audit.server';
 
 const secret = new TextEncoder().encode(
   process.env.JWT_SECRET || 'your-secret-key-change-in-production'
@@ -148,6 +149,7 @@ export async function destroySession() {
   const store = await cookies();
   const token = store.get(COOKIE_NAME)?.value;
   const payload = token ? await verifyToken(token) : null;
+  if (payload) await recordAudit({ merchantId: payload.merchantId, userId: payload.userId, action: 'auth.logout', summary: 'Signed out', entity: 'auth' });
   if (payload?.sid) {
     await prisma.userSession.updateMany({ where: { id: payload.sid, revokedAt: null }, data: { revokedAt: new Date() } }).catch(() => { });
   }
@@ -188,7 +190,15 @@ export async function loginUser(
         isSuperAdmin: true, passwordChangedAt: true, mustChangePassword: true
       },
     });
-    if (!user || !user.isActive || !(await bcrypt.compare(password, user.password))) return fail;
+    const passwordOk = !!user && user.isActive && (await bcrypt.compare(password, user.password));
+    if (!user || !passwordOk) {
+      await recordAudit({
+        merchantId: merchant.id, userId: user?.id, userName: user?.name ?? email,
+        action: 'auth.login_failed', summary: `Failed sign-in for ${email}`, entity: 'auth',
+        metadata: { reason: !user ? 'unknown email' : !user.isActive ? 'account disabled' : 'wrong password' },
+      });
+      return fail;
+    }
 
     const sec = await getSecuritySettings(merchant.id);
     if (sec.twoFactor) {
@@ -226,6 +236,7 @@ export async function finishLogin(userId: string, merchantId: string) {
     roleId: user?.role?.id || '',
     role: { id: user?.role?.id || '', name: user?.role?.name || '', level: user?.role?.level || 0, isAdmin: user?.role?.isAdmin || false }, // will be loaded in getCurrentUser
   });
+  await recordAudit({ merchantId, userId: user.id, userName: user.name, action: 'auth.login', summary: 'Signed in', entity: 'auth' });
   return {
     success: true as const,
     passwordChangeRequired: mustChange,

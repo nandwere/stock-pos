@@ -1,3 +1,4 @@
+import { withAudit } from '@/lib/audit.server';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getActor } from '@/lib/auth';
@@ -22,7 +23,7 @@ async function dropOld(url: string | null | undefined, merchantId: string) {
 
 // POST multipart { file }  → upload to Cloudinary and save as the business logo
 // POST json { url }        → use an image link as the logo
-export async function POST(request: NextRequest) {
+async function __POST(request: NextRequest) {
   const actor = await getActor();
   if (!actor) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   if (!actor.can('settings.edit')) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
@@ -56,7 +57,7 @@ export async function POST(request: NextRequest) {
   }
 }
 
-export async function DELETE() {
+async function __DELETE() {
   const actor = await getActor();
   if (!actor) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   if (!actor.can('settings.edit')) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
@@ -66,3 +67,6 @@ export async function DELETE() {
   await dropOld(current?.logoUrl, actor.merchantId);
   return NextResponse.json({ logoUrl: '' });
 }
+
+export const POST = withAudit(__POST);
+export const DELETE = withAudit(__DELETE);

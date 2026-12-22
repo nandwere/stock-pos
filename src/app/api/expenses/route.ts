@@ -1,4 +1,5 @@
 // src/app/api/expenses/route.ts
+import { withAudit } from '@/lib/audit.server';
 import { NextRequest, NextResponse } from 'next/server';
 import { ExpenseStatus, ExpenseType } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
@@ -78,7 +79,7 @@ export async function GET(request: NextRequest) {
   }
 }
 
-export async function POST(request: NextRequest) {
+async function __POST(request: NextRequest) {
   try {
     const actor = await getActor();
     if (!actor) return bad('Unauthorized', 401);
@@ -167,3 +168,5 @@ export async function POST(request: NextRequest) {
     return bad('Failed to create expense', 500);
   }
 }
+
+export const POST = withAudit(__POST);
