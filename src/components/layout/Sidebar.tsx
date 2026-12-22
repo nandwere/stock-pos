@@ -228,7 +228,7 @@ interface SidebarProps {
   user: CurrentUser | null;
 }
 
-const STORAGE_KEY = 'sidebar-collapsed-groups';
+const STORAGE_KEY = 'sidebar-open-group';   // '' = everything closed
 
 export function Sidebar({ user }: SidebarProps) {
   const { data } = useSettings();
@@ -236,9 +236,9 @@ export function Sidebar({ user }: SidebarProps) {
   const pathname = usePathname();
   const { data: me } = useCurrentUser();
 
-  // { [group]: true } = collapsed. Starts empty (everything open) so server
-  // and client render the same; the saved state is applied in an effect.
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  // Accordion: only one group is open at a time. Starts empty so server and client render the same;
+  // the saved choice is applied in an effect once the nav has loaded.
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
 
   const visibleItems = useMemo(() => {
@@ -270,43 +270,31 @@ export function Sidebar({ user }: SidebarProps) {
 
   const activeGroup = visibleItems.find((i) => i.href === activeHref)?.group ?? null;
 
-  // 1) Load saved state
-  // 1) Load saved state, or fall back to "first group open, rest collapsed"
+  // 1) First load: open the group holding the current page, else the one the user last had open,
+  //    else the first group.
   useEffect(() => {
     if (hydrated || sections.length === 0) return;   // wait until the nav has loaded
-    let saved: Record<string, boolean> | null = null;
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) saved = JSON.parse(raw);
-    } catch { }
-
-    if (saved) {
-      // Groups the user has never seen (e.g. newly granted permission) follow the default
-      const next: Record<string, boolean> = {};
-      sections.forEach(({ group }, i) => {
-        next[group] = group in saved! ? saved![group] : i !== 0;
-      });
-      setCollapsed(next);
-    } else {
-      setCollapsed(Object.fromEntries(sections.map(({ group }, i) => [group, i !== 0])));
-    }
+    let saved: string | null = null;
+    try { saved = localStorage.getItem(STORAGE_KEY); } catch { }
+    const groups = sections.map(({ group }) => group);
+    setOpenGroup(
+      activeGroup ??
+      (saved === '' ? null : saved && groups.includes(saved) ? saved : groups[0])
+    );
     setHydrated(true);
-  }, [sections, hydrated]);
+  }, [sections, hydrated, activeGroup]);
 
-  // 2) Make sure the group holding the current page is open.
-  //    Declared after the load effect so it applies on top of the saved state.
+  // 2) Moving to a page in another group opens that group and closes the rest.
   //    Not persisted: it's a navigation side effect, not a user choice.
   useEffect(() => {
     if (!hydrated || !activeGroup) return;
-    setCollapsed((prev) => (prev[activeGroup] ? { ...prev, [activeGroup]: false } : prev));
+    setOpenGroup(activeGroup);
   }, [activeGroup, hydrated]);
 
   const toggleGroup = (group: string) => {
-    const next = { ...collapsed, [group]: !collapsed[group] };
-    setCollapsed(next);
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    } catch { }
+    const next = openGroup === group ? null : group;   // opening one closes the others
+    setOpenGroup(next);
+    try { localStorage.setItem(STORAGE_KEY, next ?? ''); } catch { }
   };
 
   return (
@@ -327,7 +315,7 @@ export function Sidebar({ user }: SidebarProps) {
       {/* Navigation */}
       <nav className="flex-1 overflow-y-auto py-2 px-3">
         {sections.map(({ group, items }) => {
-          const isOpen = !collapsed[group];
+          const isOpen = openGroup === group;
           const hasActive = items.some((i) => i.href === activeHref);
           const showHeaderBadge =
             !isOpen && overdueCount > 0 && items.some((i) => i.href === '/sales/credit');

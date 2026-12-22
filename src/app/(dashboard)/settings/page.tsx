@@ -29,7 +29,10 @@ import {
 } from '@/lib/hooks/use-permissions';
 import { DEFAULT_ROLE_KEYS } from '@/lib/permissions';
 import { CurrentUser } from '@/lib/auth';
-import { FontSize, ThemeMode, getFontSize, getTheme, setFontSize, setTheme as saveTheme } from '@/lib/theme';
+import {
+    FontSize, ThemeMode, getFontSize, getTheme, setFontSize, setTheme as saveTheme,
+    DEFAULT_PRIMARY, PRIMARY_PRESETS, contrastWithWhite, getPrimary, normalizeHex, setPrimary,
+} from '@/lib/theme';
 
 // ── Tabs config ───────────────────────────────────────────────────────────────
 const TABS = [
@@ -926,9 +929,20 @@ function RolesTab() {
 function AppearanceTab() {
     const [theme, setTheme] = useState<ThemeMode>('light');
     const [fontSize, setFontSizeState] = useState<FontSize>('medium');
+    const [primary, setPrimaryState] = useState(DEFAULT_PRIMARY);
+    const [customText, setCustomText] = useState(DEFAULT_PRIMARY);
 
     // Stored per browser, so read it after mount
-    useEffect(() => { setTheme(getTheme()); setFontSizeState(getFontSize()); }, []);
+    useEffect(() => {
+        setTheme(getTheme()); setFontSizeState(getFontSize());
+        const p = getPrimary(); setPrimaryState(p); setCustomText(p);
+    }, []);
+
+    function pickPrimary(hex: string) {
+        setPrimaryState(hex); setCustomText(hex); setPrimary(hex);
+    }
+    const customHex = normalizeHex(customText);
+    const lowContrast = contrastWithWhite(primary) < 3;
 
     return (
         <Section title="Appearance" description="Customize the look and feel of your system">
@@ -947,6 +961,31 @@ function AppearanceTab() {
                         </button>
                     ))}
                 </div>
+            </div>
+            <div className="mb-6">
+                <label className="block text-sm font-medium text-gray-700 mb-1">Primary color</label>
+                <p className="text-xs text-gray-500 mb-3">Buttons, links, highlights and the active menu item. Applies on this device.</p>
+                <div className="flex flex-wrap gap-3">
+                    {PRIMARY_PRESETS.map(c => (
+                        <button key={c.hex} type="button" onClick={() => pickPrimary(c.hex)} title={c.label} aria-label={c.label}
+                            className={`w-9 h-9 rounded-full border-2 flex items-center justify-center transition ${primary === c.hex ? 'border-gray-900 scale-110' : 'border-white shadow ring-1 ring-gray-200'}`}
+                            style={{ backgroundColor: c.hex }}>
+                            {primary === c.hex && <CheckCircle className="w-4 h-4 text-white" />}
+                        </button>
+                    ))}
+                </div>
+                <div className="mt-4 flex flex-wrap items-center gap-3">
+                    <label className="text-sm text-gray-700">Custom</label>
+                    <input type="color" value={customHex ?? primary} onChange={e => pickPrimary(e.target.value)}
+                        className="w-10 h-9 p-0.5 border border-gray-300 rounded cursor-pointer bg-white" aria-label="Pick a custom color" />
+                    <input value={customText} onChange={e => { setCustomText(e.target.value); const h = normalizeHex(e.target.value); if (h) { setPrimaryState(h); setPrimary(h); } }}
+                        placeholder="#16a34a" maxLength={7}
+                        className={`w-28 px-3 py-2 border rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 ${customHex ? 'border-gray-300' : 'border-red-400'}`} />
+                    {primary !== DEFAULT_PRIMARY && (
+                        <button type="button" onClick={() => pickPrimary(DEFAULT_PRIMARY)} className="text-sm text-blue-600 hover:underline">Reset to default</button>
+                    )}
+                </div>
+                {lowContrast && <p className="mt-2 text-xs text-amber-600">This color is quite light: white text on buttons may be hard to read. Pick a darker shade.</p>}
             </div>
             <Field label="Font Size">
                 <Select value={fontSize} onChange={(v) => { setFontSizeState(v as FontSize); setFontSize(v as FontSize); }} options={[
