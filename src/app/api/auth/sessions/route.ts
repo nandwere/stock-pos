@@ -2,6 +2,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/auth';
+import { recordAudit } from '@/lib/audit.server';
 
 export async function GET() {
   const session = await getSession();
@@ -27,5 +28,6 @@ export async function DELETE() {
     where: { userId: session.userId, revokedAt: null, ...(session.sid ? { id: { not: session.sid } } : {}) },
     data: { revokedAt: new Date() },
   });
+  await recordAudit({ merchantId: session.merchantId, userId: session.userId, action: 'auth.session_revoked', summary: `Signed out ${r.count} other device${r.count === 1 ? '' : 's'}`, entity: 'auth' });
   return NextResponse.json({ success: true, signedOut: r.count });
 }

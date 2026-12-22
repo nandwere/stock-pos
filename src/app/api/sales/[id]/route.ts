@@ -1,4 +1,5 @@
 // app/api/sales/[id]/route.ts
+import { withAudit } from '@/lib/audit.server';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
@@ -65,7 +66,7 @@ export async function GET(
 }
 
 // PUT/UPDATE sale
-export async function PUT(
+async function __PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -102,7 +103,7 @@ export async function PUT(
 }
 
 // DELETE sale
-export async function DELETE(
+async function __DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -133,3 +134,6 @@ export async function DELETE(
     );
   }
 }
+
+export const PUT = withAudit(__PUT);
+export const DELETE = withAudit(__DELETE);

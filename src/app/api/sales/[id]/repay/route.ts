@@ -1,3 +1,4 @@
+import { withAudit } from '@/lib/audit.server';
 import { NextRequest, NextResponse } from 'next/server';
 import { Prisma, PaymentMethod } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
@@ -19,7 +20,7 @@ const REPAY_METHODS: PaymentMethod[] = [
   PaymentMethod.MOBILE_MONEY,
 ];
 
-export async function PATCH(request: NextRequest, { params }: Ctx) {
+async function __PATCH(request: NextRequest, { params }: Ctx) {
   try {
     const session = await getSession();
     const user = await getCurrentUser();
@@ -142,3 +143,5 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
     return NextResponse.json({ error: 'Failed to record payment' }, { status: 500 });
   }
 }
+
+export const PATCH = withAudit(__PATCH);

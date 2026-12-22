@@ -1,3 +1,4 @@
+import { withAudit } from '@/lib/audit.server';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getActor } from '@/lib/auth';
@@ -37,7 +38,7 @@ export async function GET(request: NextRequest) {
 }
 
 // POST /api/billing/invoices  { plan, months } → creates (or reuses) the open invoice for that purchase
-export async function POST(request: NextRequest) {
+async function __POST(request: NextRequest) {
   const actor = await getActor();
   if (!actor) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   if (!actor.can('billing.manage')) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
@@ -52,3 +53,5 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Could not create the invoice' }, { status: 500 });
   }
 }
+
+export const POST = withAudit(__POST);

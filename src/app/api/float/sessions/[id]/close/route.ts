@@ -1,5 +1,6 @@
 // POST /api/float/sessions/:id/close  { closingCash, closingFloat, notes }
 // Compares the counted drawer and the M-Pesa app balance with what the transactions say they should be.
+import { withAudit } from '@/lib/audit.server';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { handleError, HttpError } from '@/lib/api-guard';
@@ -12,7 +13,7 @@ const money = (v: unknown, label: string) => {
   return round2(n);
 };
 
-export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
+async function __POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const a = await requireFloatActor(['float.record']);
     const { id } = await params;
@@ -59,3 +60,5 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return NextResponse.json({ ...result, summary: await loadSessionSummary(a.merchantId, id) });
   } catch (e) { return handleError(e); }
 }
+
+export const POST = withAudit(__POST);

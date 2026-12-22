@@ -1,3 +1,4 @@
+import { withAudit } from '@/lib/audit.server';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireSession, handleError, HttpError } from '@/lib/api-guard';
@@ -14,7 +15,7 @@ export async function GET() {
   } catch (e) { return handleError(e); }
 }
 
-export async function PUT(req: Request) {
+async function __PUT(req: Request) {
   try {
     const s = await requireSession('loyalty.manage');
     await requireFeature(s.merchantId, 'loyalty');
@@ -34,3 +35,5 @@ export async function PUT(req: Request) {
     return NextResponse.json({ ...p, pointValue: Number(p.pointValue) });
   } catch (e) { return handleError(e); }
 }
+
+export const PUT = withAudit(__PUT);

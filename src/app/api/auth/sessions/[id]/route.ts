@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/auth';
 import { forgetSession } from '@/lib/sessions.server';
+import { recordAudit } from '@/lib/audit.server';
 
 export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
@@ -15,6 +16,7 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
   });
   if (r.count === 0) return NextResponse.json({ error: 'Device not found' }, { status: 404 });
   forgetSession(id);
+  await recordAudit({ merchantId: session.merchantId, userId: session.userId, action: 'auth.session_revoked', summary: id === session.sid ? 'Signed out this device' : 'Signed out another device', entity: 'auth', entityId: id });
 
   const res = NextResponse.json({ success: true, current: id === session.sid });
   if (id === session.sid) res.cookies.delete('session');

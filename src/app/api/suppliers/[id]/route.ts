@@ -1,3 +1,4 @@
+import { withAudit } from '@/lib/audit.server';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getActor, getSession } from '@/lib/auth';
@@ -42,7 +43,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   });
 }
 
-export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function __PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const actor = await getActor();
   if (!actor) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   if (!actor.can('suppliers.manage')) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
@@ -60,7 +61,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   return NextResponse.json(updated);
 }
 
-export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function __DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const actor = await getActor();
   if (!actor) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   if (!actor.can('suppliers.manage')) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
@@ -76,3 +77,6 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
 
   return new NextResponse(null, { status: 204 });
 }
+
+export const PATCH = withAudit(__PATCH);
+export const DELETE = withAudit(__DELETE);

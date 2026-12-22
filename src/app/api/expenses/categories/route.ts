@@ -1,3 +1,4 @@
+import { withAudit } from '@/lib/audit.server';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/auth';
@@ -15,7 +16,7 @@ export async function GET(request: NextRequest) {
   return NextResponse.json(categories);
 }
 
-export async function POST(request: NextRequest) {
+async function __POST(request: NextRequest) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
@@ -35,7 +36,7 @@ export async function POST(request: NextRequest) {
 }
 
 // Seed default categories
-export async function PUT(request: NextRequest) {
+async function __PUT(request: NextRequest) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
@@ -66,3 +67,6 @@ export async function PUT(request: NextRequest) {
     })
   );
 }
+
+export const POST = withAudit(__POST);
+export const PUT = withAudit(__PUT);

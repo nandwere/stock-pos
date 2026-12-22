@@ -1,3 +1,4 @@
+import { recordAudit } from '@/lib/audit.server';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import bcrypt from 'bcryptjs';
@@ -47,5 +48,6 @@ export async function POST(request: NextRequest) {
   // A reset means the old password may be compromised: sign out everywhere
   await prisma.userSession.updateMany({ where: { userId: resetUser.id, revokedAt: null }, data: { revokedAt: new Date() } });
 
+  await recordAudit({ merchantId: merchant.id, userId: resetUser.id, userName: resetUser.name, action: 'auth.password_reset', summary: 'Password reset by email code', entity: 'auth' });
   return NextResponse.json({ success: true });
 }

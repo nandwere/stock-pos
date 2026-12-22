@@ -1,3 +1,4 @@
+import { withAudit } from '@/lib/audit.server';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireSession, handleError, HttpError } from '@/lib/api-guard';
@@ -23,7 +24,7 @@ export async function GET() {
   } catch (e) { return handleError(e); }
 }
 
-export async function POST(req: Request) {
+async function __POST(req: Request) {
   try {
     const s = await requireSession('stores.manage');
     const b = await req.json();
@@ -46,3 +47,5 @@ export async function POST(req: Request) {
     return NextResponse.json(store, { status: 201 });
   } catch (e) { return handleError(e); }
 }
+
+export const POST = withAudit(__POST);

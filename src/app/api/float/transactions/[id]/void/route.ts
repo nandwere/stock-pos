@@ -1,10 +1,11 @@
 // POST /api/float/transactions/:id/void { reason } — manager only; only while the session is still open.
+import { withAudit } from '@/lib/audit.server';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { handleError, HttpError } from '@/lib/api-guard';
 import { requireFloatActor, findAccessibleSession } from '@/lib/float.server';
 
-export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
+async function __POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const a = await requireFloatActor(['float.manage']);
     const { id } = await params;
@@ -28,3 +29,5 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return NextResponse.json({ ok: true });
   } catch (e) { return handleError(e); }
 }
+
+export const POST = withAudit(__POST);

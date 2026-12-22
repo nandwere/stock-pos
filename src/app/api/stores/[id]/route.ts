@@ -1,10 +1,11 @@
+import { withAudit } from '@/lib/audit.server';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireSession, handleError, HttpError } from '@/lib/api-guard';
 import { requireCapacity } from '@/lib/plan-guard';
 
 // Next 15: params is a Promise. On Next 14 `await params` still works.
-export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
+async function __PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const s = await requireSession('stores.manage');
     const { id } = await params;
@@ -37,3 +38,5 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     return NextResponse.json(await prisma.store.update({ where: { id }, data }));
   } catch (e) { return handleError(e); }
 }
+
+export const PATCH = withAudit(__PATCH);

@@ -1,4 +1,5 @@
 // src/app/api/settings/roles/[id]/route.ts
+import { withAudit } from '@/lib/audit.server';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getActor } from '@/lib/auth';
@@ -19,7 +20,7 @@ async function guard(id: string) {
   return { actor, role };
 }
 
-export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function __PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { actor, role, error } = await guard(id);
   if (error) return error;
@@ -57,7 +58,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   return NextResponse.json({ success: true });
 }
 
-export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function __DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { role, error } = await guard(id);
   if (error) return error;
@@ -69,3 +70,6 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   await prisma.role.delete({ where: { id } });
   return NextResponse.json({ success: true });
 }
+
+export const PATCH = withAudit(__PATCH);
+export const DELETE = withAudit(__DELETE);

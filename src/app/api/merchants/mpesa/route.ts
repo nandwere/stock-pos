@@ -1,5 +1,6 @@
 // GET / PUT /api/merchants/mpesa — the merchant's own Daraja credentials (where customer STK payments are paid to).
 // Secrets are write-only: GET reports whether they are set, never what they are. A blank secret on PUT keeps the saved one.
+import { withAudit } from '@/lib/audit.server';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getActor } from '@/lib/auth';
@@ -34,7 +35,7 @@ export async function GET() {
   });
 }
 
-export async function PUT(request: NextRequest) {
+async function __PUT(request: NextRequest) {
   const actor = await getActor();
   if (!actor) return err('Unauthorized', 401);
   if (!actor.can('settings.edit')) return err('Forbidden', 403);
@@ -70,3 +71,5 @@ export async function PUT(request: NextRequest) {
   });
   return NextResponse.json({ success: true });
 }
+
+export const PUT = withAudit(__PUT);

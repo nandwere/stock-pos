@@ -1,3 +1,4 @@
+import { withAudit } from '@/lib/audit.server';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getActor } from '@/lib/auth';
@@ -5,7 +6,7 @@ import { getPlan, invalidatePlans } from '@/lib/plans.server';
 import { settleInvoice } from '@/lib/billing.server';
 
 // Confirm or reject a merchant's plan payment. Super admin only: confirming changes the merchant's plan.
-export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function __PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const actor = await getActor();
   if (!actor) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   if (!actor.can('merchants.manage')) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
@@ -48,3 +49,5 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   invalidatePlans();
   return NextResponse.json({ success: true });
 }
+
+export const PATCH = withAudit(__PATCH);

@@ -1,9 +1,10 @@
+import { withAudit } from '@/lib/audit.server';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getActor } from '@/lib/auth';
 
 // PATCH { status: 'OPEN' | 'RESOLVED' }
-export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function __PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const actor = await getActor();
   if (!actor) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   if (!actor.can('merchants.manage')) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
@@ -20,3 +21,5 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     throw err;
   }
 }
+
+export const PATCH = withAudit(__PATCH);

@@ -1,3 +1,4 @@
+import { withAudit } from '@/lib/audit.server';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getActor, getSession } from '@/lib/auth';
@@ -40,7 +41,7 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({ data, meta: { total, take, skip } });
 }
 
-export async function POST(request: NextRequest) {
+async function __POST(request: NextRequest) {
   const actor = await getActor();
   if (!actor) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   if (!actor.can('suppliers.manage')) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
@@ -62,3 +63,5 @@ export async function POST(request: NextRequest) {
     throw e;
   }
 }
+
+export const POST = withAudit(__POST);

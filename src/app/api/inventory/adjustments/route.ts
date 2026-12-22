@@ -1,4 +1,5 @@
 // app/api/inventory/adjustments/route.ts
+import { withAudit } from '@/lib/audit.server';
 import { NextRequest, NextResponse } from 'next/server';
 import { guardFeature } from '@/lib/plan-guard';
 import { getCurrentUser, getSession } from '@/lib/auth';
@@ -24,7 +25,7 @@ const createAdjustmentSchema = z.object({
 
 class ProductNotFoundError extends Error {}
 
-export async function POST(request: NextRequest) {
+async function __POST(request: NextRequest) {
     try {
         const session = await getSession();
         if (!session) {
@@ -175,3 +176,5 @@ export async function GET(request: NextRequest) {
         return NextResponse.json({ error: 'Failed to fetch adjustments' }, { status: 500 });
     }
 }
+
+export const POST = withAudit(__POST);

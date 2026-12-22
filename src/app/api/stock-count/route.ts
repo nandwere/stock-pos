@@ -1,4 +1,5 @@
 // src/app/api/stock-counts/route.ts
+import { withAudit } from '@/lib/audit.server';
 import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { guardFeature } from '@/lib/plan-guard';
@@ -7,7 +8,7 @@ import { getCurrentUser, getSession } from '@/lib/auth';
 import { applyStockChange, InsufficientStockError } from '@/lib/stock-history';
 import { resolveStoreId, StoreAccessError, isAdminUser } from '@/lib/store-access';
 
-export async function POST(request: NextRequest) {
+async function __POST(request: NextRequest) {
   try {
     const session = await getSession();
     if (!session) {
@@ -128,3 +129,5 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Failed to fetch stock counts' }, { status: 500 });
   }
 }
+
+export const POST = withAudit(__POST);
