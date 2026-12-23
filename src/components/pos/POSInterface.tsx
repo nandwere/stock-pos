@@ -232,98 +232,104 @@ export function POSInterface() {
         <ShoppingCart className="w-6 h-6" />
       </button>
 
-      {/* Right Side - Cart */}
-      <div className="hidden md:flex w-96 bg-white border-l flex-col">
-        {/* Cart Header */}
-        <div className="p-4 border-b">
-          <div className="flex items-center justify-between mb-2">
-            <h2 className="text-lg font-bold text-gray-900">Current Sale</h2>
-            {cart.length > 0 && (
-              <button
-                onClick={clearCart}
-                className="text-sm text-red-600 hover:text-red-700 font-medium"
-              >
-                Clear All
-              </button>
+      {/* Right Side - Cart.
+          The white column runs the full page height; the panel inside it sticks to the top of the screen
+          and is never taller than the screen. The item list is only as tall as its items, so the totals and
+          buttons sit directly under the last item and move down as items are added. Once the list fills
+          the screen it scrolls, and the totals and buttons stay in view. */}
+      <div className="hidden md:block w-96 bg-white border-l">
+        <div className="md:sticky md:top-0 max-h-screen flex flex-col">
+          {/* Cart Header */}
+          <div className="p-4 border-b">
+            <div className="flex items-center justify-between mb-2">
+              <h2 className="text-lg font-bold text-gray-900">Current Sale</h2>
+              {cart.length > 0 && (
+                <button
+                  onClick={clearCart}
+                  className="text-sm text-red-600 hover:text-red-700 font-medium"
+                >
+                  Clear All
+                </button>
+              )}
+            </div>
+            <div className="flex items-center gap-2 text-sm text-gray-600">
+              <ShoppingCart className="w-4 h-4" />
+              <span>{cart.length} items</span>
+            </div>
+          </div>
+
+          {/* Cart Items */}
+          <div className="min-h-0 overflow-y-auto p-4 space-y-3">
+            {cart.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-16 text-gray-400">
+                <ShoppingCart className="w-16 h-16 mb-2" />
+                <p className="text-sm">Cart is empty</p>
+                <p className="text-xs">Add products to start a sale</p>
+              </div>
+            ) : (
+              cart.map(item => (
+                <CartItemCard
+                  key={item.id}
+                  item={item}
+                  onUpdateQuantity={updateQuantity}
+                  onRemove={removeFromCart}
+                />
+              ))
             )}
           </div>
-          <div className="flex items-center gap-2 text-sm text-gray-600">
-            <ShoppingCart className="w-4 h-4" />
-            <span>{cart.length} items</span>
-          </div>
-        </div>
 
-        {/* Cart Items */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-3">
-          {cart.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-full text-gray-400">
-              <ShoppingCart className="w-16 h-16 mb-2" />
-              <p className="text-sm">Cart is empty</p>
-              <p className="text-xs">Add products to start a sale</p>
+          {/* Cart Summary */}
+          {cart.length > 0 && (
+            <div className="border-t p-4 space-y-2">
+              <div className="flex justify-between text-sm">
+                <span className="text-gray-600">Subtotal</span>
+                <span className="font-semibold">{formatCurrency(totals.subtotal)}</span>
+              </div>
+              <div className="flex justify-between text-sm">
+                <span className="text-gray-600">Tax</span>
+                <span className="font-semibold">{formatCurrency(totals.tax)}</span>
+              </div>
+              <div className="flex justify-between text-sm">
+                <span className="text-gray-600">Discount</span>
+                <span className="font-semibold text-red-600">
+                  -{formatCurrency(totals.discount)}
+                </span>
+              </div>
+              <div className="border-t pt-2 flex justify-between">
+                <span className="font-bold text-lg">Total</span>
+                <span className="font-bold text-xl text-blue-600">
+                  {formatCurrency(totals.total)}
+                </span>
+              </div>
+
+              <button
+                onClick={() => setShowPaymentModal(true)}
+                disabled={createSale.isPending}
+                className="w-full mt-4 bg-blue-600 text-white py-3 rounded-lg font-semibold hover:bg-blue-700 transition-colors flex items-center justify-center gap-2 disabled:bg-gray-400"
+              >
+                {createSale.isPending ? (
+                  <>
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                    Processing...
+                  </>
+                ) : (
+                  <>
+                    <CreditCard className="w-5 h-5" />
+                    Proceed to Payment
+                  </>
+                )}
+              </button>
+              <button
+                onClick={() => setShowSaveDraft(true)}
+                disabled={createSale.isPending || saveDraft.isPending}
+                className="w-full mt-2 border border-gray-300 text-gray-700 py-3 rounded-lg font-semibold hover:bg-gray-50 transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
+              >
+                <Save className="w-5 h-5" />
+                {draftId ? 'Update Draft' : 'Save as Draft'}
+              </button>
             </div>
-          ) : (
-            cart.map(item => (
-              <CartItemCard
-                key={item.id}
-                item={item}
-                onUpdateQuantity={updateQuantity}
-                onRemove={removeFromCart}
-              />
-            ))
           )}
         </div>
-
-        {/* Cart Summary */}
-        {cart.length > 0 && (
-          <div className="border-t p-4 space-y-2">
-            <div className="flex justify-between text-sm">
-              <span className="text-gray-600">Subtotal</span>
-              <span className="font-semibold">{formatCurrency(totals.subtotal)}</span>
-            </div>
-            <div className="flex justify-between text-sm">
-              <span className="text-gray-600">Tax</span>
-              <span className="font-semibold">{formatCurrency(totals.tax)}</span>
-            </div>
-            <div className="flex justify-between text-sm">
-              <span className="text-gray-600">Discount</span>
-              <span className="font-semibold text-red-600">
-                -{formatCurrency(totals.discount)}
-              </span>
-            </div>
-            <div className="border-t pt-2 flex justify-between">
-              <span className="font-bold text-lg">Total</span>
-              <span className="font-bold text-xl text-blue-600">
-                {formatCurrency(totals.total)}
-              </span>
-            </div>
-
-            <button
-              onClick={() => setShowPaymentModal(true)}
-              disabled={createSale.isPending}
-              className="w-full mt-4 bg-blue-600 text-white py-3 rounded-lg font-semibold hover:bg-blue-700 transition-colors flex items-center justify-center gap-2 disabled:bg-gray-400"
-            >
-              {createSale.isPending ? (
-                <>
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                  Processing...
-                </>
-              ) : (
-                <>
-                  <CreditCard className="w-5 h-5" />
-                  Proceed to Payment
-                </>
-              )}
-            </button>
-            <button
-              onClick={() => setShowSaveDraft(true)}
-              disabled={createSale.isPending || saveDraft.isPending}
-              className="w-full mt-2 border border-gray-300 text-gray-700 py-3 rounded-lg font-semibold hover:bg-gray-50 transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
-            >
-              <Save className="w-5 h-5" />
-              {draftId ? 'Update Draft' : 'Save as Draft'}
-            </button>
-          </div>
-        )}
       </div>
       {showCart && (
         <div className="fixed inset-0 z-50 flex md:hidden">
@@ -593,231 +599,6 @@ function CartItemCard({ item, onUpdateQuantity, onRemove }: any) {
     </div>
   );
 }
-// Payment Modal Component
-// function PaymentModal({ total, onClose, onComplete }: any) {
-//   const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'CREDIT' | 'MOBILE_MONEY'>('CASH');
-//   const [amountPaid, setAmountPaid] = useState(total.toString());
-//   const [customerName, setCustomerName] = useState('');
-//   const [customerPhone, setCustomerPhone] = useState('');
-//   const [dueDate, setDueDate] = useState('');
-//   const [submitting, setSubmitting] = useState(false);  // ← guard
-//   const isCredit = paymentMethod === 'CREDIT';
-
-//   // Basic phone sanity check — adjust regex to your market (this is loose E.164-ish)
-//   const phoneValid = /^\+?\d{7,15}$/.test(customerPhone.trim());
-
-//   const creditFieldsValid =
-//     !isCredit || (customerName.trim().length > 0 && phoneValid && dueDate.length > 0);
-
-//   // For credit sales, amount paid can legitimately be 0 (nothing paid up front)
-//   const amountValid = isCredit
-//     ? parseFloat(amountPaid || '0') >= 0
-//     : parseFloat(amountPaid || '0') >= total;
-
-//   const change = Math.max(0, parseFloat(amountPaid || '0') - total);
-//   const canComplete = amountValid && creditFieldsValid && !submitting;
-
-//   const handleComplete = async () => {
-//     // Hard-block any second invocation while the first is in-flight
-//     if (submitting) return;
-//     setSubmitting(true);
-
-//     try {
-//       await onComplete({
-//         paymentMethod,
-//         amountPaid: parseFloat(amountPaid),
-//         change,
-//         customerName: customerName || undefined,
-//         ...(isCredit && {
-//           customerPhone: customerPhone.trim(),
-//           dueDate, // ISO date string, e.g. "2026-08-22"
-//         }),
-//       });
-//       // onComplete is responsible for closing the modal on success.
-//       // If it throws, we re-enable the button so the cashier can retry.
-//     } catch {
-//       setSubmitting(false);
-//     }
-//   };
-
-//   return (
-//     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center text-gray-500 justify-center z-50">
-//       <div className="bg-white rounded-lg shadow-xl w-full max-w-md">
-//         <div className="p-6 border-b flex items-center justify-between">
-//           <h2 className="text-xl font-bold">Payment</h2>
-//           {/* Prevent closing while a submission is in-flight */}
-//           <button
-//             onClick={onClose}
-//             disabled={submitting}
-//             className="text-gray-500 hover:text-gray-700 disabled:opacity-40 disabled:cursor-not-allowed"
-//           >
-//             <X className="w-6 h-6" />
-//           </button>
-//         </div>
-
-//         <div className="p-6 space-y-6">
-//           <div className="text-center py-4 bg-blue-50 rounded-lg">
-//             <div className="text-sm text-gray-600 mb-1">Amount Due</div>
-//             <div className="text-3xl font-bold text-blue-600">
-//               {formatCurrency(total)}
-//             </div>
-//           </div>
-
-//           <div>
-//             <label className="block text-sm font-medium text-gray-700 mb-2">
-//               Payment Method
-//             </label>
-//             <div className="grid grid-cols-3 gap-2">
-//               {[
-//                 { value: 'CASH', icon: Banknote, label: 'Cash' },
-//                 { value: 'CREDIT', icon: CreditCard, label: 'Credit' },
-//                 { value: 'MOBILE_MONEY', icon: Smartphone, label: 'M-Pesa' },
-//               ].map(({ value, icon: Icon, label }) => (
-//                 <button
-//                   key={value}
-//                   onClick={() => !submitting && setPaymentMethod(value as any)}
-//                   disabled={submitting}
-//                   className={`p-3 border rounded-lg flex flex-col items-center gap-2 transition-colors disabled:opacity-50 ${paymentMethod === value
-//                     ? 'border-blue-600 bg-blue-50'
-//                     : 'border-gray-300 hover:border-gray-400'
-//                     }`}
-//                 >
-//                   <Icon className="w-6 h-6" />
-//                   <span className="text-sm font-medium">{label}</span>
-//                 </button>
-//               ))}
-//             </div>
-//           </div>
-
-//           <div>
-//             <label className="block text-sm font-medium text-gray-700 mb-2">
-//               Amount Paid {isCredit && <span className="text-gray-400 font-normal">(deposit, optional)</span>}
-//             </label>
-//             <input
-//               type="number"
-//               value={amountPaid}
-//               onChange={(e) => setAmountPaid(e.target.value)}
-//               disabled={submitting}
-//               className="w-full px-4 py-3 border border-gray-300 rounded-lg text-lg font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-50"
-//               step="0.01"
-//               min={0}
-//               max={isCredit ? total : undefined}
-//             />
-//           </div>
-
-//           {change > 0 && !isCredit && (
-//             <div className="bg-green-50 p-4 rounded-lg">
-//               <div className="text-sm text-gray-600 mb-1">Change</div>
-//               <div className="text-2xl font-bold text-green-600">
-//                 {formatCurrency(change)}
-//               </div>
-//             </div>
-//           )}
-
-//           {isCredit && (
-//             <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 space-y-4">
-//               <div className="text-sm font-semibold text-amber-800">
-//                 Credit sale — customer details required
-//               </div>
-
-//               <div>
-//                 <label className="block text-sm font-medium text-gray-700 mb-2">
-//                   Customer Name <span className="text-red-500">*</span>
-//                 </label>
-//                 <input
-//                   type="text"
-//                   value={customerName}
-//                   onChange={(e) => setCustomerName(e.target.value)}
-//                   disabled={submitting}
-//                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-50"
-//                   placeholder="Full name"
-//                 />
-//               </div>
-
-//               <div>
-//                 <label className="block text-sm font-medium text-gray-700 mb-2">
-//                   Phone Number <span className="text-red-500">*</span>
-//                 </label>
-//                 <input
-//                   type="tel"
-//                   value={customerPhone}
-//                   onChange={(e) => setCustomerPhone(e.target.value)}
-//                   disabled={submitting}
-//                   className={`w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-50 ${customerPhone && !phoneValid ? 'border-red-400' : 'border-gray-300'
-//                     }`}
-//                   placeholder="+254 7XX XXX XXX"
-//                 />
-//                 {customerPhone && !phoneValid && (
-//                   <p className="text-xs text-red-500 mt-1">Enter a valid phone number</p>
-//                 )}
-//               </div>
-
-//               <div>
-//                 <label className="block text-sm font-medium text-gray-700 mb-2">
-//                   Repayment Due Date <span className="text-red-500">*</span>
-//                 </label>
-//                 <input
-//                   type="date"
-//                   value={dueDate}
-//                   onChange={(e) => setDueDate(e.target.value)}
-//                   disabled={submitting}
-//                   min={new Date().toISOString().split('T')[0]}
-//                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-50"
-//                 />
-//               </div>
-//             </div>
-//           )}
-
-//           {!isCredit && (
-//             <div>
-//               <label className="block text-sm font-medium text-gray-700 mb-2">
-//                 Customer Name (Optional)
-//               </label>
-//               <input
-//                 type="text"
-//                 value={customerName}
-//                 onChange={(e) => setCustomerName(e.target.value)}
-//                 disabled={submitting}
-//                 className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-50"
-//                 placeholder="Enter customer name"
-//               />
-//             </div>
-//           )}
-//         </div>
-
-//         <div className="p-6 border-t flex gap-3">
-//           <button
-//             onClick={onClose}
-//             disabled={submitting}
-//             className="flex-1 px-4 py-3 border border-gray-300 rounded-lg font-semibold hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
-//           >
-//             Cancel
-//           </button>
-//           <button
-//             onClick={handleComplete}
-//             disabled={!canComplete}
-//             className="flex-1 px-4 py-3 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-//           >
-//             {submitting ? (
-//               <>
-//                 <svg className="animate-spin w-5 h-5" viewBox="0 0 24 24" fill="none">
-//                   <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-//                   <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
-//                 </svg>
-//                 Processing…
-//               </>
-//             ) : (
-//               <>
-//                 <Receipt className="w-5 h-5" />
-//                 Complete Sale
-//               </>
-//             )}
-//           </button>
-//         </div>
-//       </div>
-//     </div>
-//   );
-// }
 
 function SaveDraftModal({ onClose, onSave, saving }: any) {
   const [customerName, setCustomerName] = useState('');
