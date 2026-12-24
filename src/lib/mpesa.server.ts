@@ -4,8 +4,9 @@
 //   INVOICE  → the PLATFORM's shortcode, from env: MPESA_ENV, MPESA_CONSUMER_KEY, MPESA_CONSUMER_SECRET,
 //              MPESA_SHORTCODE, MPESA_PASSKEY, (MPESA_TRANSACTION_TYPE, MPESA_PARTY_B)
 //   others   → the MERCHANT's own credentials (MerchantMpesa table), so customer payments land in their till/paybill.
-// Callback:  APP_BASE_URL + /api/mpesa/callback/<MPESA_CALLBACK_SECRET>   (Safaricom must be able to reach it over https)
+// Callback:  APP_URL + /api/mpesa/callback/<MPESA_CALLBACK_SECRET>   (Safaricom must be able to reach it over https)
 // At rest:   merchant secrets are encrypted with MPESA_SECRET_KEY.
+import { appUrl } from '@/lib/app-url';
 import type { Prisma, StkPurpose } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { settleInvoice, afterBillingChange } from '@/lib/billing.server';
@@ -66,8 +67,8 @@ export const credsFor = (purpose: StkPurpose, merchantId: string) => (purpose ==
 /** Public URL Safaricom posts the result to. */
 export function callbackUrl(): string {
   const secret = process.env.MPESA_CALLBACK_SECRET;
-  const base = (process.env.APP_BASE_URL || process.env.APP_URL || '').replace(/\/$/, '');
-  if (!secret || !base) throw new StkError(503, 'M-Pesa STK Push is not set up on this server yet (APP_BASE_URL / MPESA_CALLBACK_SECRET).');
+  const base = appUrl();
+  if (!secret || !base) throw new StkError(503, 'M-Pesa STK Push is not set up on this server yet (APP_URL / MPESA_CALLBACK_SECRET).');
   return `${base}/api/callback/${secret}`;
 }
 

@@ -1,4 +1,5 @@
 // src/lib/billing.server.ts
+import { appUrl } from '@/lib/app-url';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { getPlan, invalidatePlans } from '@/lib/plans.server';
@@ -16,7 +17,7 @@ export function platformDetails() {
     phone: process.env.PLATFORM_PHONE || '',
     address: process.env.PLATFORM_ADDRESS || '',
     taxPin: process.env.PLATFORM_TAX_PIN || '',
-    appUrl: (process.env.APP_URL || '').replace(/\/$/, ''),
+    appUrl: appUrl(),
   };
 }
 

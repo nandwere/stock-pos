@@ -1,6 +1,7 @@
 // POST /api/mpesa/stk  { purpose: 'SALE' | 'REPAYMENT', amount, phone, storeId?, saleId? }
 // Cashier-side: sends an STK Push to the customer's phone. The browser then polls GET /api/mpesa/stk/:id, and the
 // sale / repayment is recorded with { stkPaymentId } once the prompt shows SUCCESS (see /api/sales and /api/sales/:id/repay).
+import { appUrl } from '@/lib/app-url';
 import { withAudit } from '@/lib/audit.server';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
@@ -63,7 +64,7 @@ async function __POST(request: NextRequest) {
 export async function GET() {
   const session = await getSession();
   if (!session) return err('Unauthorized', 401);
-  const serverReady = Boolean(process.env.MPESA_CALLBACK_SECRET && (process.env.APP_BASE_URL || process.env.APP_URL));
+  const serverReady = Boolean(process.env.MPESA_CALLBACK_SECRET && appUrl());
   const cfg = await prisma.merchantMpesa.findUnique({ where: { merchantId: session.merchantId }, select: { enabled: true } });
   const e = process.env;
   return NextResponse.json({

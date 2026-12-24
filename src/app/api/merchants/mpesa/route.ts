@@ -1,5 +1,6 @@
 // GET / PUT /api/merchants/mpesa — the merchant's own Daraja credentials (where customer STK payments are paid to).
 // Secrets are write-only: GET reports whether they are set, never what they are. A blank secret on PUT keeps the saved one.
+import { appUrl } from '@/lib/app-url';
 import { withAudit } from '@/lib/audit.server';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
@@ -10,10 +11,10 @@ const err = (error: string, status = 400) => NextResponse.json({ error }, { stat
 
 function serverReady() {
   return {
-    callbackConfigured: Boolean(process.env.MPESA_CALLBACK_SECRET && (process.env.APP_BASE_URL || process.env.APP_URL)),
+    callbackConfigured: Boolean(process.env.MPESA_CALLBACK_SECRET && appUrl()),
     secretKeyConfigured: Boolean(process.env.MPESA_SECRET_KEY),
     callbackUrl: process.env.MPESA_CALLBACK_SECRET
-      ? `${(process.env.APP_BASE_URL || process.env.APP_URL || '').replace(/\/$/, '')}/api/mpesa/callback/…`
+      ? `${appUrl()}/api/mpesa/callback/…`
       : null,
   };
 }
