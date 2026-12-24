@@ -2,7 +2,7 @@
 
 Server environment (platform = how merchants pay for their plan; merchants add their own keys in Settings > POS Settings):
 
-    APP_BASE_URL=https://your-domain          # public https, Safaricom must reach it
+    APP_URL=https://your-domain               # public https, Safaricom must reach it (APP_BASE_URL still works)
     MPESA_CALLBACK_SECRET=<long random>       # becomes /api/mpesa/callback/<secret>; keep private
     MPESA_SECRET_KEY=<long random>            # encrypts merchants' Daraja keys at rest. Losing it = merchants re-enter keys
     MPESA_ENV=sandbox|production

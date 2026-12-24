@@ -58,7 +58,7 @@ export function MpesaSettings() {
 
       {!cfg.server.callbackConfigured && (
         <p className="mb-4 rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm text-amber-800">
-          The server is not ready for STK Push yet (APP_BASE_URL / MPESA_CALLBACK_SECRET). Ask whoever runs the server to finish the setup.
+          The server is not ready for STK Push yet (APP_URL / MPESA_CALLBACK_SECRET). Ask whoever runs the server to finish the setup.
         </p>
       )}
       {!cfg.server.secretKeyConfigured && (

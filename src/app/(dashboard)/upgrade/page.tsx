@@ -336,7 +336,7 @@ export default function UpgradePage() {
       {/* M-Pesa note */}
       <p className="text-center text-sm text-gray-400">
         Payments are manually verified within 30 minutes on business days.
-        Questions? <a href="mailto:support@stockpos.app" className="text-blue-600 hover:underline">support@stockpos.app</a>
+        Questions? <a href="/support" className="text-blue-600 hover:underline">Contact support</a>
       </p>
 
       {/* Payment modal */}

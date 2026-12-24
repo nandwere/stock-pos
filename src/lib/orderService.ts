@@ -29,6 +29,7 @@
 // below is a plain `prisma.sale.create(...)`, deliberately bypassing
 // whatever your POS-side stock-deduction logic is.
 
+import { appUrl } from '@/lib/app-url';
 import { Prisma, PaymentMethod } from '@prisma/client';
 import { prisma } from './prisma';
 import { generateOrderNumber } from './orderNumber';
@@ -183,7 +184,7 @@ async function notifyAdminsOfNewOrder(
   const recipients = emails.length > 0 ? emails : [merchant.email];
   // const recipients = owners.length > 0 ? owners.map((o) => o.email) : [merchant.email];
 
-  const appBaseUrl = process.env.APP_BASE_URL ?? 'http://localhost:3000';
+  const appBaseUrl = appUrl();
 
   await sendNewOrderEmail(recipients, merchant.name, {
     orderNumber: order.orderNumber,

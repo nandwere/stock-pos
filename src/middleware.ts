@@ -9,13 +9,28 @@ import { isSessionActive } from './lib/sessions.server';
 export const runtime = 'nodejs';
 
 // ── Merchant resolution ────────────────────────────────────────────
-const HOSTNAME_TO_SLUG: Record<string, string> = {
+// Which business a visitor is signing in to, decided by the address they used. Set in the server's .env:
+//   HOST_SLUGS=pos.example.com=baraka,demo.example.com=demo     (host=slug, comma separated)
+//   DEFAULT_MERCHANT_SLUG=baraka                               (any other host; also what a bare "localhost" gets)
+// Moving to a new domain only means editing these lines; no rebuild needed.
+// LEGACY_HOST_SLUGS is the old built-in list, used only while HOST_SLUGS is unset so nothing changes the day this
+// ships. Once HOST_SLUGS is set in .env, delete it.
+const LEGACY_HOST_SLUGS: Record<string, string> = {
   'stockpos.work.gd': 'baraka',
   'www.stockpos.work.gd': 'baraka',
-  'demo.stockpos.work.gd': 'demo',   // 👈 add your demo merchant slug
-  'localhost': 'baraka',
+  'demo.stockpos.work.gd': 'demo',
 };
-const DEFAULT_SLUG = 'baraka';
+function hostSlugs(): Record<string, string> {
+  const raw = process.env.HOST_SLUGS;
+  if (!raw) return LEGACY_HOST_SLUGS;
+  const map: Record<string, string> = {};
+  for (const pair of raw.split(',')) {
+    const [host, slug] = pair.split('=').map(x => x?.trim().toLowerCase());
+    if (host && slug) map[host] = slug;
+  }
+  return map;
+}
+const defaultSlug = () => (process.env.DEFAULT_MERCHANT_SLUG || 'baraka').trim().toLowerCase();
 
 // Map routes → required feature (null = no feature gate, just auth)
 const FEATURE_GATES: Record<string, Feature> = {
@@ -42,9 +57,8 @@ function isLandingHost(request: NextRequest): boolean {
 }
 
 function resolveMerchantSlug(request: NextRequest): string {
-  const hostname = request.headers.get('x-forwarded-host') ?? request.nextUrl.hostname;
-  // console.log('Resolving merchant slug for hostname:', hostname);
-  return HOSTNAME_TO_SLUG[hostname] ?? DEFAULT_SLUG;
+  const hostname = (request.headers.get('x-forwarded-host') ?? request.nextUrl.hostname).split(',')[0].trim().toLowerCase().split(':')[0];
+  return hostSlugs()[hostname] ?? defaultSlug();
 }
 
 // Behind nginx the container only knows itself as HOSTNAME:PORT (e.g. localhost:3000), so request.url points there.
