@@ -48,7 +48,7 @@ export default function SupportPage() {
 
   return (
     <PublicShell>
-      <section className="bg-gradient-to-br from-blue-700 via-blue-600 to-indigo-700 text-white">
+      <section className="bg-gradient-to-br from-blue-700 via-blue-600 to-blue-800 text-white">
         <div className="max-w-6xl mx-auto px-5 py-12 lg:py-16">
           <span className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-sm font-medium"><LifeBuoy className="w-4 h-4" /> Support</span>
           <h1 className="text-3xl lg:text-4xl font-bold mt-4">How can we help?</h1>

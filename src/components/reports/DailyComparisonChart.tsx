@@ -43,7 +43,7 @@ export function DailyComparisonChart({ reports }: DailyComparisonChartProps) {
           <Legend />
           <Bar
             dataKey="expectedStock"
-            fill="#3b82f6"
+            fill="var(--color-blue-500)"
             name="Expected Stock"
             radius={[8, 8, 0, 0]}
           />

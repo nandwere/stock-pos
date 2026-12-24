@@ -86,7 +86,7 @@ export function SupportForm() {
         style={{ position: 'absolute', left: '-9999px', height: 0, width: 0, opacity: 0 }} />
 
       <button type="submit" disabled={loading}
-        className="w-full h-12 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-semibold text-base shadow-md shadow-blue-600/25 hover:from-blue-700 hover:to-indigo-700 disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2">
+        className="w-full h-12 rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 text-white font-semibold text-base shadow-md shadow-blue-600/25 hover:from-blue-700 hover:to-blue-800 disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2">
         {loading ? <><Loader2 className="w-5 h-5 animate-spin" /> Sending…</> : <>Send message <Send className="w-4 h-4" /></>}
       </button>
     </form>

@@ -1,5 +1,26 @@
 @import "tailwindcss";
 
+/*
+ * Primary colour. The app's buttons, links and highlights are written as Tailwind "blue-*" classes, so the
+ * brand colour is set by redefining that palette. #16a34a (green) is the default; it is defined here, in CSS, so it
+ * shows on the login and landing pages and never flashes blue first. A colour chosen in Settings → Appearance is
+ * set on <html> by src/lib/theme.ts and takes precedence over these. Keep these values in step with
+ * buildPalette(DEFAULT_PRIMARY) in theme.ts.
+ */
+@theme {
+  --color-blue-50: #f3faf6;
+  --color-blue-100: #e8f6ed;
+  --color-blue-200: #d0eddb;
+  --color-blue-300: #addfc0;
+  --color-blue-400: #73c892;
+  --color-blue-500: #40b46b;
+  --color-blue-600: #16a34a;
+  --color-blue-700: #12863d;
+  --color-blue-800: #0f6c31;
+  --color-blue-900: #0b5225;
+  --color-blue-950: #073418;
+}
+
 :root {
   color-scheme: light;
   --background: #ffffff;
