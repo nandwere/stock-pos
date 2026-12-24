@@ -109,7 +109,7 @@ export function ReportMock({ className = '' }: { className?: string }) {
         <div className="flex items-end gap-2 h-28 px-1">
           {DAYS.map(([d, h]) => (
             <div key={d} className="flex-1 flex flex-col items-center justify-end gap-1 h-full">
-              <span className="w-full rounded-t bg-linear-to-t from-blue-600 to-indigo-500" style={{ height: `${h}%` }} />
+              <span className="w-full rounded-t bg-linear-to-t from-blue-600 to-blue-600" style={{ height: `${h}%` }} />
               <span className="text-[10px] text-slate-600">{d}</span>
             </div>
           ))}
@@ -128,7 +128,7 @@ export function PhoneMock({ className = '' }: { className?: string }) {
   return (
     <div className={`mx-auto w-64 rounded-[2.25rem] bg-slate-900 p-2.5 shadow-2xl shadow-slate-900/30 ${className}`} aria-hidden="true">
       <div className="rounded-[1.75rem] bg-white overflow-hidden text-slate-900">
-        <div className="bg-linear-to-r from-blue-600 to-indigo-600 text-white px-4 pt-6 pb-4">
+        <div className="bg-linear-to-r from-blue-600 to-blue-700 text-white px-4 pt-6 pb-4">
           <p className="text-sm font-bold">Mama Njeri Shop</p>
           <p className="text-[11px] text-blue-100">Fresh stock daily · Nairobi</p>
         </div>

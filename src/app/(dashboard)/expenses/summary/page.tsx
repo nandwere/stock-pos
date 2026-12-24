@@ -135,7 +135,7 @@ export default function ExpenseSummaryPage() {
                   <XAxis dataKey="month" tick={{ fontSize: 11 }} />
                   <YAxis tick={{ fontSize: 11 }} tickFormatter={v => `${(v / 1000).toFixed(0)}K`} />
                   <Tooltip formatter={(v: any) => formatCurrency(v)} />
-                  <Bar dataKey="total" fill="#3b82f6" radius={[4, 4, 0, 0]} name="Total" />
+                  <Bar dataKey="total" fill="var(--color-blue-500)" radius={[4, 4, 0, 0]} name="Total" />
                 </BarChart>
               </ResponsiveContainer>
             )}

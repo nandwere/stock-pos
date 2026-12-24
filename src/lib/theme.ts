@@ -70,10 +70,10 @@ export function setFontSize(size: FontSize) { write(FONT_KEY, size); applyFontSi
 // The app is styled with Tailwind's blue-* classes. Tailwind v4 builds those from --color-blue-*
 // variables, so replacing the variables on <html> recolours every button, link, focus ring and
 // active nav item at once. The chosen colour becomes the 600 shade; the rest is derived from it.
-export const DEFAULT_PRIMARY = '#2563eb';
+export const DEFAULT_PRIMARY = '#16a34a';   // must match the @theme block in globals.css
 export const PRIMARY_PRESETS: { label: string; hex: string }[] = [
-  { label: 'Blue', hex: DEFAULT_PRIMARY },
-  { label: 'Green', hex: '#16a34a' },
+  { label: 'Green', hex: DEFAULT_PRIMARY },
+  { label: 'Blue', hex: '#2563eb' },
   { label: 'Emerald', hex: '#059669' },
   { label: 'Teal', hex: '#0d9488' },
   { label: 'Purple', hex: '#9333ea' },
@@ -118,7 +118,7 @@ export function applyPrimary(hex: string) {
   const style = document.documentElement.style;
   const palette = buildPalette(hex);
   for (const shade of Object.keys(palette)) {
-    if (hex === DEFAULT_PRIMARY) style.removeProperty(`--color-blue-${shade}`);   // back to Tailwind's own blue
+    if (hex === DEFAULT_PRIMARY) style.removeProperty(`--color-blue-${shade}`);   // back to the default palette in globals.css
     else style.setProperty(`--color-blue-${shade}`, palette[shade]);
   }
 }

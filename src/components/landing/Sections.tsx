@@ -11,9 +11,9 @@ const eyebrow = 'text-sm font-bold uppercase tracking-wider text-blue-700';
 // ───────────────────────────── Hero ─────────────────────────────
 export function Hero({ trialLine }: { trialLine: string | null }) {
   return (
-    <section className="relative overflow-hidden bg-linear-to-br from-slate-950 via-blue-950 to-indigo-950 text-white">
+    <section className="relative overflow-hidden bg-linear-to-br from-slate-950 via-blue-950 to-blue-950 text-white">
       <div className="pointer-events-none absolute -top-40 -right-40 w-[34rem] h-[34rem] rounded-full bg-blue-500/20 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-48 -left-32 w-[30rem] h-[30rem] rounded-full bg-indigo-500/20 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-48 -left-32 w-[30rem] h-[30rem] rounded-full bg-blue-500/20 blur-3xl" />
 
       <div className={`${wrap} relative grid lg:grid-cols-[minmax(0,6fr)_minmax(0,6fr)] gap-12 items-center py-16 lg:py-24`}>
         <div>
@@ -21,7 +21,7 @@ export function Hero({ trialLine }: { trialLine: string | null }) {
             <ShoppingBag className="w-4 h-4" /> Point of sale and stock control for your shop
           </span>
           <h1 className="mt-6 text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.05]">
-            Sell faster. Know your stock. <span className="text-transparent bg-clip-text bg-linear-to-r from-sky-300 to-indigo-300">Get paid on time.</span>
+            Sell faster. Know your stock. <span className="text-transparent bg-clip-text bg-linear-to-r from-blue-200 to-blue-400">Get paid on time.</span>
           </h1>
           <p className="mt-6 text-lg sm:text-xl text-blue-100 max-w-xl leading-relaxed">
             Stock POS helps you ring up sales, keep track of every product, manage customers who buy on credit, and see exactly how your business is doing, from any phone, tablet or computer.
@@ -92,7 +92,7 @@ export function Features() {
         <div className="mt-12 grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
           {FEATURES.map(({ icon: Icon, title, text }) => (
             <div key={title} className="rounded-2xl bg-white border border-gray-200 p-6 shadow-sm hover:shadow-md hover:border-blue-300 transition">
-              <span className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-linear-to-br from-blue-600 to-indigo-600 text-white shadow-md shadow-blue-600/30"><Icon className="w-6 h-6" /></span>
+              <span className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-linear-to-br from-blue-600 to-blue-700 text-white shadow-md shadow-blue-600/30"><Icon className="w-6 h-6" /></span>
               <h3 className="mt-5 text-lg font-bold text-gray-900">{title}</h3>
               <p className="mt-2 text-gray-700 leading-relaxed">{text}</p>
             </div>
@@ -150,7 +150,7 @@ export function DeepDives() {
                 ))}
               </ul>
             </div>
-            <div className={`rounded-3xl bg-linear-to-br from-blue-50 to-indigo-100 p-6 sm:p-10 ${i % 2 === 1 ? 'lg:order-1' : ''}`}>{d.visual}</div>
+            <div className={`rounded-3xl bg-linear-to-br from-blue-50 to-blue-100 p-6 sm:p-10 ${i % 2 === 1 ? 'lg:order-1' : ''}`}>{d.visual}</div>
           </div>
         ))}
       </div>
@@ -286,7 +286,7 @@ export function Faq() {
 // ───────────────────────────── Final CTA + footer ─────────────────────────────
 export function FinalCta() {
   return (
-    <section className="bg-linear-to-br from-blue-700 via-blue-600 to-indigo-700 text-white">
+    <section className="bg-linear-to-br from-blue-700 via-blue-600 to-blue-800 text-white">
       <div className="max-w-4xl mx-auto px-5 py-16 text-center">
         <h2 className="text-3xl sm:text-4xl font-bold">Ready to run your shop with confidence?</h2>
         <p className="mt-3 text-lg text-blue-100">Create your account in a couple of minutes.</p>

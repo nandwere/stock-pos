@@ -147,7 +147,7 @@ export function SalesChart() {
                 <Tooltip content={<ChartTooltip />} cursor={{ fill: 'rgba(59,130,246,0.06)' }} />
                 <Bar
                   dataKey="amount"
-                  fill="#3b82f6"
+                  fill="var(--color-blue-500)"
                   radius={[4, 4, 0, 0]}
                   maxBarSize={48}
                 />

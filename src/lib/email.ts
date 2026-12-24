@@ -19,7 +19,7 @@ export async function sendLoginOtpEmail(to: string, otp: string, businessName: s
     subject: 'Your sign-in code',
     html: `
       <div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:32px;">
-        <h2 style="color:#1d4ed8;margin-bottom:8px;">${esc(businessName)}</h2>
+        <h2 style="color:#15803d;margin-bottom:8px;">${esc(businessName)}</h2>
         <p style="color:#374151;margin-bottom:24px;">
           Use the code below to finish signing in. It expires in <strong>10 minutes</strong>.
         </p>
@@ -41,7 +41,7 @@ export async function sendOtpEmail(to: string, otp: string, businessName: string
     subject: 'Your password reset code',
     html: `
       <div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:32px;">
-        <h2 style="color:#1d4ed8;margin-bottom:8px;">${esc(businessName)}</h2>
+        <h2 style="color:#15803d;margin-bottom:8px;">${esc(businessName)}</h2>
         <p style="color:#374151;margin-bottom:24px;">
           You requested a password reset. Use the code below — it expires in <strong>15 minutes</strong>.
         </p>
@@ -103,7 +103,7 @@ export async function sendNewOrderEmail(to: string[], businessName: string, orde
     subject: `New order ${order.orderNumber} — ${formatMoney(order.total, order.currency)}`,
     html: `
       <div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:32px;">
-        <h2 style="color:#1d4ed8;margin-bottom:4px;">${esc(businessName)}</h2>
+        <h2 style="color:#15803d;margin-bottom:4px;">${esc(businessName)}</h2>
         <p style="color:#6b7280;font-size:14px;margin-top:0;margin-bottom:24px;">New order received — pay on delivery</p>
 
         <div style="background:#f3f4f6;border-radius:12px;padding:20px;margin-bottom:20px;">
@@ -151,7 +151,7 @@ export async function sendNewOrderEmail(to: string[], businessName: string, orde
         </table>
 
         <div style="text-align:center;margin-top:28px;">
-          <a href="${order.ordersUrl}" style="display:inline-block;background:#1d4ed8;color:#fff;text-decoration:none;padding:12px 28px;border-radius:8px;font-weight:600;font-size:14px;">
+          <a href="${order.ordersUrl}" style="display:inline-block;background:#15803d;color:#fff;text-decoration:none;padding:12px 28px;border-radius:8px;font-weight:600;font-size:14px;">
             View &amp; confirm order
           </a>
         </div>
@@ -168,12 +168,12 @@ export async function sendNewOrderEmail(to: string[], businessName: string, orde
 
 const shell = (title: string, body: string) => `
   <div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:32px;">
-    <h2 style="color:#1d4ed8;margin-bottom:8px;">${esc(title)}</h2>
+    <h2 style="color:#15803d;margin-bottom:8px;">${esc(title)}</h2>
     ${body}
   </div>`;
 const para = (t: string) => `<p style="color:#374151;margin:0 0 16px;line-height:1.5;">${t}</p>`;
 const button = (href: string, label: string) =>
-  `<p style="margin:24px 0;"><a href="${esc(href)}" style="background:#1d4ed8;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600;">${esc(label)}</a></p>`;
+  `<p style="margin:24px 0;"><a href="${esc(href)}" style="background:#15803d;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600;">${esc(label)}</a></p>`;
 
 export async function sendSignupCodeEmail(to: string, code: string, businessName: string) {
   await transporter.sendMail({

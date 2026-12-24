@@ -166,9 +166,9 @@ export default function SignupPage() {
   return (
     <div className="min-h-screen grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] bg-white">
       {/* ───────── Brand panel ───────── */}
-      <aside className="relative overflow-hidden bg-gradient-to-br from-blue-700 via-blue-600 to-indigo-700 text-white px-6 py-8 lg:px-12 lg:py-14 flex flex-col">
+      <aside className="relative overflow-hidden bg-gradient-to-br from-blue-700 via-blue-600 to-blue-800 text-white px-6 py-8 lg:px-12 lg:py-14 flex flex-col">
         <div className="pointer-events-none absolute -top-24 -right-24 w-80 h-80 rounded-full bg-white/10" />
-        <div className="pointer-events-none absolute -bottom-32 -left-20 w-96 h-96 rounded-full bg-indigo-400/20" />
+        <div className="pointer-events-none absolute -bottom-32 -left-20 w-96 h-96 rounded-full bg-blue-400/20" />
 
         <div className="relative flex items-center gap-3">
           <span className="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-white/15 ring-1 ring-white/30">
@@ -308,7 +308,7 @@ export default function SignupPage() {
                 </label>
 
                 <button type="submit" disabled={loading}
-                  className="w-full h-12 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-semibold text-base shadow-md shadow-blue-600/25 hover:from-blue-700 hover:to-indigo-700 disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 transition-colors">
+                  className="w-full h-12 rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 text-white font-semibold text-base shadow-md shadow-blue-600/25 hover:from-blue-700 hover:to-blue-800 disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 transition-colors">
                   {loading ? <><Loader2 className="w-5 h-5 animate-spin" /> Creating your account…</> : <>Create account <ArrowRight className="w-5 h-5" /></>}
                 </button>
               </form>
@@ -331,7 +331,7 @@ export default function SignupPage() {
                 </div>
 
                 <button type="submit" disabled={loading || code.length !== 6}
-                  className="w-full h-12 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-semibold text-base shadow-md shadow-blue-600/25 disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2">
+                  className="w-full h-12 rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 text-white font-semibold text-base shadow-md shadow-blue-600/25 disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2">
                   {loading ? <><Loader2 className="w-5 h-5 animate-spin" /> Verifying…</> : 'Confirm and continue'}
                 </button>
                 <div className="flex justify-between text-sm font-medium">
