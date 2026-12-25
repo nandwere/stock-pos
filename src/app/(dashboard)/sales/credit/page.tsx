@@ -2,7 +2,7 @@
 'use client';
 import Link from 'next/link';
 import { formatCurrency } from '@/lib/utils';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { StkPrompt, startPosStk, pollStk, type StkView } from '@/components/payments/StkPrompt';
 import { useStkAvailability } from '@/lib/hooks/use-stk';
 
@@ -35,6 +35,54 @@ type CreditSale = {
   payments: Payment[];
 };
 
+// One customer with all of their credit sales added up.
+type CustomerGroup = {
+  key: string;
+  name: string;
+  phone: string | null;
+  sales: CreditSale[];
+  total: number;          // value of all their credit sales
+  balance: number;        // still owed
+  overdueBalance: number;
+  overdueCount: number;
+  nextDue: string | null; // earliest due date among unsettled sales
+  lastSaleAt: string;
+};
+
+// Same person = same phone number (last 9 digits, so 0712… and +254712… match); with no phone, the same name.
+function customerKey(s: CreditSale): string {
+  const digits = (s.customerPhone ?? '').replace(/\D/g, '');
+  if (digits.length >= 7) return `p:${digits.slice(-9)}`;
+  const name = (s.customerName ?? '').trim().toLowerCase();
+  return name ? `n:${name}` : 'unknown';
+}
+
+function groupByCustomer(sales: CreditSale[]): CustomerGroup[] {
+  const map = new Map<string, CustomerGroup>();
+  for (const s of sales) {
+    const key = customerKey(s);
+    let g = map.get(key);
+    if (!g) {
+      g = { key, name: s.customerName?.trim() || 'Unnamed customer', phone: s.customerPhone, sales: [], total: 0, balance: 0, overdueBalance: 0, overdueCount: 0, nextDue: null, lastSaleAt: s.createdAt };
+      map.set(key, g);
+    }
+    if (!g.phone && s.customerPhone) g.phone = s.customerPhone;
+    if (g.name === 'Unnamed customer' && s.customerName?.trim()) g.name = s.customerName.trim();
+    g.sales.push(s);
+    g.total += s.total;
+    if (!s.isSettled) {
+      g.balance += s.balance;
+      if (s.isOverdue) { g.overdueBalance += s.balance; g.overdueCount += 1; }
+      if (s.dueDate && (!g.nextDue || s.dueDate < g.nextDue)) g.nextDue = s.dueDate;
+    }
+    if (s.createdAt > g.lastSaleAt) g.lastSaleAt = s.createdAt;
+  }
+  const list = [...map.values()];
+  for (const g of list) g.sales.sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999') || a.createdAt.localeCompare(b.createdAt));
+  // Overdue customers first, then biggest debt
+  return list.sort((a, b) => (b.overdueCount > 0 ? 1 : 0) - (a.overdueCount > 0 ? 1 : 0) || b.balance - a.balance || b.total - a.total);
+}
+
 export default function CreditSalesPage() {
   const [sales, setSales] = useState<CreditSale[]>([]);
   const [summary, setSummary] = useState({ count: 0, totalOutstanding: 0, overdueCount: 0 });
@@ -43,6 +91,10 @@ export default function CreditSalesPage() {
   const [status, setStatus] = useState<'open' | 'settled'>('open');
   const [savedPayment, setSavedPayment] = useState<{ saleId: string; paymentId: string } | null>(null);
   const [error, setError] = useState<{ message: string; locked: boolean } | null>(null);
+  const [view, setView] = useState<'customer' | 'sale'>('customer');
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const groups = useMemo(() => groupByCustomer(sales), [sales]);
+  const toggle = (key: string) => setExpanded((prev) => { const n = new Set(prev); n.has(key) ? n.delete(key) : n.add(key); return n; });
 
 
   const load = async () => {
@@ -94,7 +146,7 @@ export default function CreditSalesPage() {
     <div className="p-4 sm:p-6 max-w-4xl mx-auto text-gray-900">
       <h1 className="text-xl sm:text-2xl font-bold mb-4">Credit Sales</h1>
 
-      <div className="flex gap-2 mb-4">
+      <div className="flex flex-wrap items-center gap-2 mb-4">
         {(['open', 'settled'] as const).map((s) => (
           <button
             key={s}
@@ -105,12 +157,24 @@ export default function CreditSalesPage() {
             {s === 'open' ? 'Open' : 'Settled'}
           </button>
         ))}
+        <div className="ml-auto inline-flex rounded-lg border bg-white p-0.5 text-sm">
+          {([['customer', 'By customer'], ['sale', 'By sale']] as const).map(([v, label]) => (
+            <button
+              key={v}
+              onClick={() => setView(v)}
+              className={`px-3 py-1 rounded-md font-medium ${view === v ? 'bg-blue-600 text-white' : 'text-gray-600 hover:bg-gray-50'}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 mb-6">
         <div className="bg-white border rounded-lg p-4">
-          <div className="text-sm text-gray-500">Open Accounts</div>
-          <div className="text-2xl font-bold">{summary.count}</div>
+          <div className="text-sm text-gray-500">{view === 'customer' ? 'Customers owing' : 'Open Accounts'}</div>
+          <div className="text-2xl font-bold">{view === 'customer' ? groups.filter((g) => g.balance > 0).length : summary.count}</div>
+          {view === 'customer' && summary.count > 0 && <div className="text-xs text-gray-400">{summary.count} open credit sale{summary.count === 1 ? '' : 's'}</div>}
         </div>
         <div className="bg-white border rounded-lg p-4">
           <div className="text-sm text-gray-500">Total Outstanding</div>
@@ -122,8 +186,87 @@ export default function CreditSalesPage() {
         </div>
       </div>
 
+      {view === 'customer' && (
+        <div className="space-y-3">
+          {groups.length === 0 && (
+            <div className="bg-white border rounded-lg p-6 text-center text-gray-400">
+              {status === 'open' ? 'No outstanding credit sales.' : 'No settled credit sales.'}
+            </div>
+          )}
+          {groups.map((g) => {
+            const isOpen = expanded.has(g.key);
+            const settledView = status === 'settled';
+            return (
+              <div key={g.key} className={`bg-white border rounded-lg ${g.overdueCount > 0 ? 'border-red-200' : ''}`}>
+                <button onClick={() => toggle(g.key)} className="w-full text-left p-4 flex flex-wrap items-center gap-x-6 gap-y-2" aria-expanded={isOpen}>
+                  <div className="min-w-0 flex-1 basis-48">
+                    <div className="font-semibold truncate">{g.name}</div>
+                    <div className="text-sm text-gray-500">
+                      {g.phone ?? 'No phone'} · {g.sales.length} credit sale{g.sales.length === 1 ? '' : 's'}
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-xs text-gray-500">{settledView ? 'Total credit' : 'Total owed'}</div>
+                    <div className="text-lg font-bold">{formatCurrency(settledView ? g.total : g.balance)}</div>
+                  </div>
+                  {!settledView && (
+                    <div className="text-right min-w-24">
+                      {g.overdueCount > 0 ? (
+                        <>
+                          <div className="text-xs text-red-600">Overdue</div>
+                          <div className="font-semibold text-red-600">{formatCurrency(g.overdueBalance)}</div>
+                        </>
+                      ) : (
+                        <>
+                          <div className="text-xs text-gray-500">Next due</div>
+                          <div className="font-medium">{g.nextDue ? new Date(g.nextDue).toLocaleDateString() : '—'}</div>
+                        </>
+                      )}
+                    </div>
+                  )}
+                  <span className={`text-gray-400 transition-transform ${isOpen ? 'rotate-90' : ''}`} aria-hidden>▸</span>
+                </button>
+
+                {isOpen && (
+                  <div className="border-t divide-y">
+                    {g.sales.map((s) => (
+                      <div key={s.id} className={`px-4 py-3 flex flex-wrap items-center gap-x-6 gap-y-1 text-sm ${s.isOverdue ? 'bg-red-50' : ''}`}>
+                        <div className="basis-40 flex-1">
+                          <span className="font-mono text-xs text-gray-500">{s.saleNumber}</span>
+                          <div className="text-gray-500">{new Date(s.createdAt).toLocaleDateString()}</div>
+                        </div>
+                        <div className="text-right">
+                          <div className="text-xs text-gray-500">Sale total</div>
+                          <div>{formatCurrency(s.total)}</div>
+                        </div>
+                        <div className="text-right">
+                          <div className="text-xs text-gray-500">Balance</div>
+                          <div className="font-semibold">{formatCurrency(s.balance)}</div>
+                        </div>
+                        <div className="text-right min-w-24">
+                          <div className="text-xs text-gray-500">Due</div>
+                          <div>
+                            {s.dueDate ? new Date(s.dueDate).toLocaleDateString() : '—'}
+                            {s.isSettled ? <span className="ml-1 text-green-600">· Settled</span> : s.isOverdue ? <span className="ml-1 text-red-600">· Overdue</span> : null}
+                          </div>
+                        </div>
+                        {!s.isSettled && (
+                          <button onClick={() => setRepayTarget(s)} className="px-3 py-1 bg-blue-600 text-white rounded-md text-sm hover:bg-blue-700 whitespace-nowrap">
+                            Record Payment
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       {/* Desktop/tablet: table with horizontal scroll if it still overflows */}
-      <div className="hidden sm:block bg-white border rounded-lg overflow-x-auto">
+      <div className={`${view === 'sale' ? 'hidden sm:block' : 'hidden'} bg-white border rounded-lg overflow-x-auto`}>
         <table className="w-full text-sm min-w-[640px]">
           <thead className="bg-gray-50 text-left text-gray-500">
             <tr>
@@ -172,7 +315,7 @@ export default function CreditSalesPage() {
       </div>
 
       {/* Mobile: stacked cards instead of a cramped table */}
-      <div className="sm:hidden space-y-3">
+      <div className={`${view === 'sale' ? 'sm:hidden' : 'hidden'} space-y-3`}>
         {sales.length === 0 && (
           <div className="bg-white border rounded-lg p-6 text-center text-gray-400">
             No outstanding credit sales.
