@@ -1,7 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import { Smartphone, Banknote, Landmark, Loader2, Lock, Unlock, Ban, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import Link from 'next/link';
+import { Smartphone, Banknote, Landmark, Loader2, Lock, Unlock, Ban, AlertTriangle, CheckCircle2, List } from 'lucide-react';
+import { Pager } from '@/components/float/Pager';
 import { useResolvedStore, StoreSwitcher } from '@/components/StoreSwitcher';
 import {
   useFloat, useFloatHistory, useOpenFloat, useCloseFloat, useRecordTxn, useVoidTxn,
@@ -10,7 +12,7 @@ import {
 import { ApiError } from '@/lib/hooks/fetch-json';
 import {
   TXN_GROUPS, TXN_LABELS, TXN_HINTS, TXN_EFFECT, NEEDS_REFERENCE, NEEDS_PHONE, BANK_TYPES,
-  type AgentTxnType, variance,
+  type AgentTxnType, variance, round2,
 } from '@/lib/float';
 import { formatCurrency } from '@/lib/utils';
 
@@ -57,6 +59,7 @@ function OpenForm({ storeId, state }: { storeId: string; state: FloatState }) {
       <label className="block text-sm font-medium text-gray-700">M-Pesa float balance
         <input className={`${input} mt-1`} inputMode="decimal" value={flt} onChange={e => setFlt(e.target.value)} placeholder="0" />
       </label>
+      <p className="text-sm text-gray-700">Total (cash + float): <b>{kes((Number(cash) || 0) + (Number(flt) || 0))}</b></p>
       {last && (
         <p className={`text-xs ${changed ? 'text-amber-600' : 'text-gray-400'}`}>
           Last closed {dateTime(last.closedAt)} at {kes(last.closingCash)} cash / {kes(last.closingFloat)} float
@@ -216,6 +219,10 @@ function CloseForm({ s }: { s: FloatSummary }) {
           {ready && <VarianceBadge v={fv} />}
         </div>
       </div>
+      <p className="text-sm text-gray-700">
+        Expected total (cash + float): <b>{kes(round2(s.expectedCash + s.expectedFloat))}</b>
+        {ready && <> · Counted total: <b>{kes(round2(Number(cash) + Number(flt)))}</b></>}
+      </p>
       <textarea className={input} rows={2} placeholder={ready && (cv !== 0 || fv !== 0) ? 'Explain the difference (required)' : 'Notes (optional)'} value={notes} onChange={e => setNotes(e.target.value)} />
       {error && <p className="text-sm text-red-600">{error}</p>}
       <button disabled={!ready || close.isPending} className="px-5 py-2.5 rounded-lg bg-gray-900 text-white text-sm font-semibold disabled:opacity-50 flex items-center gap-2">
@@ -226,38 +233,59 @@ function CloseForm({ s }: { s: FloatSummary }) {
 }
 
 // ── History ────────────────────────────────────────────────────────
+/** cash + float, or null while the session has not been closed. */
+const sum = (a: string | null, b: string | null) => (a == null || b == null ? null : round2(Number(a) + Number(b)));
+const orDash = (n: number | null) => (n == null ? '—' : kes(n));
+
 function History({ storeId }: { storeId: string }) {
-  const { data, isLoading } = useFloatHistory(storeId, true);
+  const [page, setPage] = useState(1);
+  const { data, isLoading, error } = useFloatHistory(storeId, page);
   const rows = data?.sessions ?? [];
+  const num = 'pr-3 text-right whitespace-nowrap';
+  const tot = `${num} font-semibold bg-gray-50 pl-3`;
   return (
     <div className="bg-white rounded-2xl border border-gray-200 p-5">
       <h2 className="font-semibold text-gray-900 mb-3">History</h2>
-      {isLoading ? <Loader2 className="w-5 h-5 animate-spin text-gray-400" /> : rows.length === 0 ? <p className="text-sm text-gray-500">No sessions yet.</p> : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="text-left text-xs text-gray-500 border-b">
-              <tr>
-                <th className="py-2 pr-3">Opened</th><th className="pr-3">Closed by</th><th className="pr-3 text-right">Open cash</th><th className="pr-3 text-right">Close cash</th>
-                <th className="pr-3 text-right">Open float</th><th className="pr-3 text-right">Close float</th><th className="pr-3 text-right">Cash var.</th><th className="text-right">Float var.</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map(r => {
-                const cv = Number(r.cashVariance ?? 0), fv = Number(r.floatVariance ?? 0);
-                return (
-                  <tr key={r.id} className="border-b border-gray-100">
-                    <td className="py-2 pr-3 whitespace-nowrap">{dateTime(r.openedAt)}</td>
-                    <td className="pr-3">{r.status === 'OPEN' ? <span className="text-blue-600">Open</span> : r.closedBy?.name}</td>
-                    <td className="pr-3 text-right">{kes(r.openingCash)}</td><td className="pr-3 text-right">{r.closingCash == null ? '—' : kes(r.closingCash)}</td>
-                    <td className="pr-3 text-right">{kes(r.openingFloat)}</td><td className="pr-3 text-right">{r.closingFloat == null ? '—' : kes(r.closingFloat)}</td>
-                    <td className={`pr-3 text-right ${cv ? 'text-red-600 font-medium' : ''}`}>{r.status === 'OPEN' ? '—' : kes(cv)}</td>
-                    <td className={`text-right ${fv ? 'text-red-600 font-medium' : ''}`}>{r.status === 'OPEN' ? '—' : kes(fv)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+      {isLoading ? <Loader2 className="w-5 h-5 animate-spin text-gray-400" />
+        : error ? <p className="text-sm text-red-600">{(error as Error).message}</p>
+        : rows.length === 0 ? <p className="text-sm text-gray-500">No sessions yet.</p> : (
+        <>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-left text-xs text-gray-500 border-b">
+                <tr>
+                  <th className="py-2 pr-3">Opened</th><th className="pr-3">Closed by</th>
+                  <th className={num}>Open cash</th><th className={num}>Open float</th><th className={tot}>Open total</th>
+                  <th className={`${num} pl-3`}>Close cash</th><th className={num}>Close float</th><th className={tot}>Close total</th>
+                  <th className={`${num} pl-3`}>Cash var.</th><th className={num}>Float var.</th><th className={tot}>Total var.</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map(r => {
+                  const open = r.status === 'OPEN';
+                  const cv = Number(r.cashVariance ?? 0), fv = Number(r.floatVariance ?? 0), tv = round2(cv + fv);
+                  const red = (v: number) => (v ? 'text-red-600 font-medium' : '');
+                  return (
+                    <tr key={r.id} className="border-b border-gray-100">
+                      <td className="py-2 pr-3 whitespace-nowrap">{dateTime(r.openedAt)}</td>
+                      <td className="pr-3">{open ? <span className="text-blue-600">Open</span> : r.closedBy?.name}</td>
+                      <td className={num}>{kes(r.openingCash)}</td>
+                      <td className={num}>{kes(r.openingFloat)}</td>
+                      <td className={tot}>{orDash(sum(r.openingCash, r.openingFloat))}</td>
+                      <td className={`${num} pl-3`}>{r.closingCash == null ? '—' : kes(r.closingCash)}</td>
+                      <td className={num}>{r.closingFloat == null ? '—' : kes(r.closingFloat)}</td>
+                      <td className={tot}>{orDash(sum(r.closingCash, r.closingFloat))}</td>
+                      <td className={`${num} pl-3 ${red(cv)}`}>{open ? '—' : kes(cv)}</td>
+                      <td className={`${num} ${red(fv)}`}>{open ? '—' : kes(fv)}</td>
+                      <td className={`${tot} ${red(tv)}`}>{open ? '—' : kes(tv)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {data && <Pager {...data} onPage={setPage} />}
+        </>
       )}
     </div>
   );
@@ -276,7 +304,12 @@ export function FloatPage() {
           <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2"><Smartphone className="w-6 h-6" /> M-Pesa Float</h1>
           <p className="text-sm text-gray-500">One float per store, shared by all attendants.</p>
         </div>
-        <StoreSwitcher />
+        <div className="flex items-center gap-2 flex-wrap">
+          <Link href="/float/transactions" className="inline-flex items-center gap-2 px-4 py-3 rounded-lg border border-gray-300 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50">
+            <List className="w-4 h-4" /> All transactions
+          </Link>
+          <StoreSwitcher />
+        </div>
       </div>
 
       {isLoading || !storeId ? <Loader2 className="w-6 h-6 animate-spin text-gray-400" />
@@ -287,6 +320,10 @@ export function FloatPage() {
         ) : (
           <>
             <p className="text-sm text-gray-500">Open since {dateTime(s.session.openedAt)} · opened by {s.session.openedBy.name}</p>
+            <div className="rounded-xl border border-blue-200 bg-blue-50 p-5">
+              <p className="text-xs font-medium uppercase tracking-wide text-blue-700">Daily total (cash + float, expected)</p>
+              <p className="mt-1 text-3xl font-bold text-gray-900">{kes(round2(s.expectedCash + s.expectedFloat))}</p>
+            </div>
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
               <Money label="Cash in drawer (expected)" value={s.expectedCash} />
               <Money label="M-Pesa float (expected)" value={s.expectedFloat} />
@@ -323,7 +360,7 @@ export function FloatPage() {
           </>
         )}
 
-      {data?.can.view && storeId && <History storeId={storeId} />}
+      {data?.can.view && storeId && <History key={storeId} storeId={storeId} />}
     </div>
   );
 }

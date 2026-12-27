@@ -25,8 +25,8 @@ interface NavItem {
 
 const groupLabels: Record<string, string> = {
   main: 'Operations',
-  expenses: 'Expenses',
   inventory: 'Inventory',
+  expenses: 'Expenses',
   reports: 'Reporting',
   payment: 'Payments',
   management: 'Administration',
@@ -90,27 +90,6 @@ const navigationItems: NavItem[] = [
     permission: 'loyalty.manage'
   },
   {
-    href: '/expenses',
-    label: 'Expenses',
-    icon: ClipboardList,
-    group: 'expenses',
-    permission: 'expenses.view'
-  },
-  {
-    href: '/expenses/categories',
-    label: 'Exp. Categories',
-    icon: Tag,
-    group: 'expenses',
-    permission: 'expenses.create'
-  },
-  {
-    href: '/expenses/summary',
-    label: 'Expense Summary',
-    icon: BarChart3,
-    group: 'expenses',
-    permission: 'reports.view'
-  },
-  {
     href: '/inventory',
     label: 'Inventory',
     icon: Package,
@@ -137,6 +116,27 @@ const navigationItems: NavItem[] = [
     icon: ClipboardList,
     group: 'inventory',
     permission: 'stock.adjust'
+  },
+  {
+    href: '/expenses',
+    label: 'Expenses',
+    icon: ClipboardList,
+    group: 'expenses',
+    permission: 'expenses.view'
+  },
+  {
+    href: '/expenses/categories',
+    label: 'Exp. Categories',
+    icon: Tag,
+    group: 'expenses',
+    permission: 'expenses.create'
+  },
+  {
+    href: '/expenses/summary',
+    label: 'Expense Summary',
+    icon: BarChart3,
+    group: 'expenses',
+    permission: 'reports.view'
   },
   {
     href: '/suppliers',

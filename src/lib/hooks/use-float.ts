@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { fetchJson } from './fetch-json';
 import type { AgentTxnType, FloatTotals } from '@/lib/float';
 
@@ -42,12 +42,33 @@ export const useFloat = (storeId: string | null) =>
     refetchInterval: 30_000, // another attendant on the same float may be recording too
   });
 
-export const useFloatHistory = (storeId: string | null, enabled: boolean) =>
+export interface Paged { total: number; page: number; pages: number; pageSize: number }
+
+export const useFloatHistory = (storeId: string | null, page: number) =>
   useQuery({
-    queryKey: ['float-history', storeId],
-    queryFn: () => fetchJson<{ sessions: FloatHistoryRow[] }>(`/api/float/sessions?storeId=${storeId}`),
-    enabled: !!storeId && enabled,
+    queryKey: ['float-history', storeId, page],
+    queryFn: () => fetchJson<Paged & { sessions: FloatHistoryRow[] }>(`/api/float/sessions?storeId=${storeId}&page=${page}`),
+    enabled: !!storeId,
+    placeholderData: keepPreviousData,
   });
+
+export interface FloatTxnPage extends Paged {
+  transactions: FloatTxn[];
+  users: { id: string; name: string }[];
+  totals: { deposits: number; withdrawals: number; commission: number; cashDelta: number; floatDelta: number };
+  from: string; to: string; tz: string; canView: boolean;
+}
+
+export const useFloatTxns = (storeId: string | null, params: Record<string, string>) => {
+  const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString();
+  return useQuery({
+    queryKey: ['float-txns', storeId, qs],
+    queryFn: () => fetchJson<FloatTxnPage>(`/api/float/transactions?storeId=${storeId}&${qs}`),
+    enabled: !!storeId,
+    placeholderData: keepPreviousData,
+    refetchInterval: 30_000,
+  });
+};
 
 function useFloatMutation<T>(fn: (v: T) => Promise<unknown>) {
   const qc = useQueryClient();
@@ -56,6 +77,7 @@ function useFloatMutation<T>(fn: (v: T) => Promise<unknown>) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['float'] });
       qc.invalidateQueries({ queryKey: ['float-history'] });
+      qc.invalidateQueries({ queryKey: ['float-txns'] });
     },
   });
 }
