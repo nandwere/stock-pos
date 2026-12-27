@@ -1,10 +1,78 @@
+// GET  /api/float/transactions → filterable, paginated list for a day or date range
+//      ?storeId=&from=&to=&type=&userId=&status=active|voided&q=&page=&pageSize=
+//      Without float.view (attendants) the dates are locked to today.
 // POST /api/float/transactions → record a deposit, withdrawal, float purchase, bank movement, …
 import { withAudit } from '@/lib/audit.server';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { handleError, HttpError } from '@/lib/api-guard';
 import { requireFloatActor, floatStoreId, loadSessionSummary } from '@/lib/float.server';
-import { isAgentTxnType, TXN_EFFECT, NEEDS_PHONE, round2 } from '@/lib/float';
+import { isAgentTxnType, totalsFor, TXN_EFFECT, NEEDS_PHONE, round2, type AgentTxnType } from '@/lib/float';
+import { addDays, isYmd, todayIn, zonedDayStart } from '@/lib/reports/dates';
+
+export async function GET(req: Request) {
+  try {
+    const a = await requireFloatActor(['float.record', 'float.view']);
+    const sp = new URL(req.url).searchParams;
+    const storeId = await floatStoreId(a, sp.get('storeId'));
+
+    const merchant = await prisma.merchant.findUnique({ where: { id: a.merchantId }, select: { timezone: true } });
+    const tz = merchant?.timezone || 'Africa/Nairobi';
+    const today = todayIn(tz);
+    let from = sp.get('from') || today;
+    let to = sp.get('to') || from;
+    if (!a.canView) from = to = today;
+    if (!isYmd(from) || !isYmd(to)) throw new HttpError(400, 'Dates must be YYYY-MM-DD.');
+    if (from > to) throw new HttpError(400, 'The "from" date must be on or before the "to" date.');
+
+    // everything in this store and period; the attendant dropdown is built from this
+    const period = {
+      merchantId: a.merchantId, storeId,
+      createdAt: { gte: zonedDayStart(from, tz), lt: zonedDayStart(addDays(to, 1), tz) },
+    };
+    const type = sp.get('type');
+    const userId = sp.get('userId');
+    const status = sp.get('status');
+    const q = sp.get('q')?.trim();
+    const where = {
+      ...period,
+      ...(isAgentTxnType(type) && { type }),
+      ...(userId && { userId }),
+      ...(status === 'active' && { voidedAt: null }),
+      ...(status === 'voided' && { voidedAt: { not: null } }),
+      ...(q && {
+        OR: (['reference', 'customerPhone', 'notes'] as const).map(f => ({ [f]: { contains: q, mode: 'insensitive' as const } })),
+      }),
+    };
+
+    const pageSize = Math.min(Math.max(Math.trunc(Number(sp.get('pageSize'))) || 25, 1), 100);
+    const total = await prisma.agentTransaction.count({ where });
+    const pages = Math.max(Math.ceil(total / pageSize), 1);
+    const page = Math.min(Math.max(Math.trunc(Number(sp.get('page'))) || 1, 1), pages);
+
+    const [rows, sums, users] = await Promise.all([
+      prisma.agentTransaction.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        include: { user: { select: { id: true, name: true } } },
+      }),
+      // totals cover every matching row (not just this page) and never count voided ones
+      prisma.agentTransaction.groupBy({ by: ['type'], where: { AND: [where, { voidedAt: null }] }, _sum: { amount: true } }),
+      prisma.user.findMany({
+        where: { id: { in: (await prisma.agentTransaction.groupBy({ by: ['userId'], where: period })).map(r => r.userId) } },
+        select: { id: true, name: true }, orderBy: { name: 'asc' },
+      }),
+    ]);
+    const totals = totalsFor(sums.map(s => ({ type: s.type as AgentTxnType, amount: Number(s._sum.amount ?? 0) })));
+
+    return NextResponse.json({
+      transactions: rows, total, page, pages, pageSize, users, from, to, tz, canView: a.canView,
+      totals: { deposits: totals.deposits, withdrawals: totals.withdrawals, commission: totals.commission, cashDelta: totals.cashDelta, floatDelta: totals.floatDelta },
+    });
+  } catch (e) { return handleError(e); }
+}
 
 async function __POST(req: Request) {
   try {

@@ -1,3 +1,4 @@
+// GET /api/reports/export?report=sales-summary|cash-collected&from=&to=&group=&format=xlsx|csv[&table=]
 import { NextRequest, NextResponse } from 'next/server';
 import { getReportContext } from '@/lib/reports/context';
 import { salesSummary } from '@/lib/reports/sales-summary';

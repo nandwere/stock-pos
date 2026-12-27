@@ -1,4 +1,4 @@
-// GET  /api/float/sessions   → history of float sessions (float.view)
+// GET  /api/float/sessions   → history of float sessions, paginated: ?page=&pageSize= (float.view)
 // POST /api/float/sessions   → open the store's float for the day (float.record)
 import { withAudit } from '@/lib/audit.server';
 import { NextResponse } from 'next/server';
@@ -20,19 +20,25 @@ export async function GET(req: Request) {
     const storeId = await floatStoreId(a, url.searchParams.get('storeId'));
     const from = url.searchParams.get('from');
     const to = url.searchParams.get('to');
+    const where = {
+      merchantId: a.merchantId, storeId,
+      ...(from || to ? { openedAt: { ...(from && { gte: new Date(from) }), ...(to && { lte: new Date(to) }) } } : {}),
+    };
+    const pageSize = Math.min(Math.max(Math.trunc(Number(url.searchParams.get('pageSize'))) || 10, 1), 100);
+    const total = await prisma.floatSession.count({ where });
+    const pages = Math.max(Math.ceil(total / pageSize), 1);
+    const page = Math.min(Math.max(Math.trunc(Number(url.searchParams.get('page'))) || 1, 1), pages);
     const rows = await prisma.floatSession.findMany({
-      where: {
-        merchantId: a.merchantId, storeId,
-        ...(from || to ? { openedAt: { ...(from && { gte: new Date(from) }), ...(to && { lte: new Date(to) }) } } : {}),
-      },
-      orderBy: { openedAt: 'desc' },
-      take: Math.min(Number(url.searchParams.get('limit')) || 60, 200),
+      where,
+      orderBy: [{ openedAt: 'desc' }, { id: 'desc' }],
+      skip: (page - 1) * pageSize,
+      take: pageSize,
       include: {
         openedBy: { select: { name: true } }, closedBy: { select: { name: true } },
         _count: { select: { transactions: true } },
       },
     });
-    return NextResponse.json({ sessions: rows });
+    return NextResponse.json({ sessions: rows, total, page, pages, pageSize });
   } catch (e) { return handleError(e); }
 }
 
