@@ -1,20 +1,32 @@
 import nodemailer from 'nodemailer';
 
+// Any SMTP server. While SMTP_HOST is unset the old Gmail settings are used, so nothing breaks before the switch.
+const useSmtp = !!process.env.SMTP_HOST;
+const port = Number(process.env.SMTP_PORT || 587);
+
 const transporter = nodemailer.createTransport({
-  host:   'smtp.gmail.com',
-  port:   587,
-  secure: false,
+  host:   process.env.SMTP_HOST || 'smtp.gmail.com',
+  port,
+  secure: port === 465, // 465 = TLS from the start; 587 upgrades with STARTTLS
+  requireTLS: port !== 465,
   auth: {
-    user: process.env.GMAIL_USER,
-    pass: process.env.GMAIL_APP_PASSWORD,  // Gmail App Password, not your login password
+    user: useSmtp ? process.env.SMTP_USER : process.env.GMAIL_USER,
+    pass: useSmtp ? process.env.SMTP_PASSWORD : process.env.GMAIL_APP_PASSWORD,
   },
 });
+
+/** The From header. The address is MAIL_FROM (e.g. a noreply mailbox), else the account we sign in with. */
+const sender = (name: string) => ({
+  name,
+  address: (useSmtp ? process.env.MAIL_FROM || process.env.SMTP_USER : process.env.GMAIL_USER) || '',
+});
+
 const esc = (s: unknown) =>
   String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
 export async function sendLoginOtpEmail(to: string, otp: string, businessName: string) {
   await transporter.sendMail({
-    from: `"${businessName}" <${process.env.GMAIL_USER}>`,
+    from: sender(businessName),
     to,
     subject: 'Your sign-in code',
     html: `
@@ -36,7 +48,7 @@ export async function sendLoginOtpEmail(to: string, otp: string, businessName: s
 
 export async function sendOtpEmail(to: string, otp: string, businessName: string) {
   await transporter.sendMail({
-    from:    `"${businessName}" <${process.env.GMAIL_USER}>`,
+    from:    sender(businessName),
     to,
     subject: 'Your password reset code',
     html: `
@@ -98,7 +110,7 @@ export async function sendNewOrderEmail(to: string[], businessName: string, orde
     .join('');
 
   await transporter.sendMail({
-    from: `"${businessName}" <${process.env.GMAIL_USER}>`,
+    from: sender(businessName),
     to: to.join(','),
     subject: `New order ${order.orderNumber} — ${formatMoney(order.total, order.currency)}`,
     html: `
@@ -177,7 +189,7 @@ const button = (href: string, label: string) =>
 
 export async function sendSignupCodeEmail(to: string, code: string, businessName: string) {
   await transporter.sendMail({
-    from: `"Stock POS" <${process.env.GMAIL_USER}>`,
+    from: sender('Stock POS'),
     to,
     subject: 'Confirm your email',
     html: shell('Confirm your email',
@@ -190,7 +202,7 @@ export async function sendSignupCodeEmail(to: string, code: string, businessName
 
 export async function sendWelcomeEmail(to: string, businessName: string, loginUrl: string, businessCode: string, trialEnds?: Date | null) {
   await transporter.sendMail({
-    from: `"Stock POS" <${process.env.GMAIL_USER}>`,
+    from: sender('Stock POS'),
     to,
     subject: `Welcome to Stock POS, ${businessName}`,
     html: shell(`Welcome, ${businessName}`,
@@ -223,7 +235,7 @@ export async function sendBillingReminderEmail(
     'LAPSED': 'Your account has moved to the Free plan. Your data is safe; renew to get your features back.',
   }[d.stage];
   await transporter.sendMail({
-    from: `"Stock POS" <${process.env.GMAIL_USER}>`,
+    from: sender('Stock POS'),
     to,
     subject,
     html: shell(d.businessName, para(text) + button(d.billingUrl, 'Renew now')),
@@ -235,7 +247,7 @@ export async function sendPaymentReceivedEmail(
   d: { businessName: string; planName: string; amount: string; receiptNumber: string; periodEnd: Date; billingUrl: string },
 ) {
   await transporter.sendMail({
-    from: `"Stock POS" <${process.env.GMAIL_USER}>`,
+    from: sender('Stock POS'),
     to,
     subject: `Payment received – ${d.receiptNumber}`,
     html: shell(d.businessName,
@@ -252,7 +264,7 @@ export async function sendSupportRequestEmail(
   d: { ref: string; name: string; email: string; businessCode?: string | null; topic: string; message: string; signedIn: boolean },
 ) {
   await transporter.sendMail({
-    from: `"Stock POS" <${process.env.GMAIL_USER}>`,
+    from: sender('Stock POS'),
     to,
     replyTo: `"${d.name.replace(/"/g, '')}" <${d.email}>`, // hitting Reply answers the customer
     subject: `[${d.ref}] ${d.topic} – ${d.name}`,
@@ -264,10 +276,11 @@ export async function sendSupportRequestEmail(
   });
 }
 
-export async function sendSupportAckEmail(to: string, d: { ref: string; name: string; topic: string }) {
+export async function sendSupportAckEmail(to: string, d: { ref: string; name: string; topic: string; replyTo?: string }) {
   await transporter.sendMail({
-    from: `"Stock POS" <${process.env.GMAIL_USER}>`,
+    from: sender('Stock POS'),
     to,
+    ...(d.replyTo ? { replyTo: d.replyTo } : {}), // the sender address may be a noreply mailbox
     subject: `We received your message (${d.ref})`,
     html: shell('We got your message',
       para(`Hi ${esc(d.name)}, thanks for contacting us about <strong>${esc(d.topic)}</strong>.`) +
@@ -283,7 +296,7 @@ export async function sendSellerInquiryEmail(
 ) {
   const row = (k: string, v?: string | null) => (v ? para(`<strong>${esc(k)}:</strong> ${esc(v)}`) : '');
   await transporter.sendMail({
-    from: `"Stock POS" <${process.env.GMAIL_USER}>`,
+    from: sender('Stock POS'),
     to,
     ...(d.email ? { replyTo: `"${d.name.replace(/"/g, '')}" <${d.email}>` } : {}),
     subject: `New "Sell with us" application ${d.ref} – ${d.businessName || d.name}`,
@@ -297,11 +310,59 @@ export async function sendSellerInquiryEmail(
 
 export async function sendSellerInquiryAckEmail(to: string, d: { storeName: string; name: string; ref: string }) {
   await transporter.sendMail({
-    from: `"Stock POS" <${process.env.GMAIL_USER}>`,
+    from: sender('Stock POS'),
     to,
     subject: `We received your application (${d.ref})`,
     html: shell('Thank you',
       para(`Hi ${esc(d.name)}, ${esc(d.storeName)} has received your application to sell with them.`) +
       para(`Your reference is <strong>${esc(d.ref)}</strong>. They will contact you if there is a match.`)),
+  });
+}
+
+// ── Expense, daily summary and test emails ──────────────────────────────────
+
+export async function sendExpenseEmail(
+  to: string[],
+  d: { businessName: string; subject: string; intro: string; number: string; description: string; amount: string; raisedBy: string; comment?: string | null; url?: string },
+) {
+  if (to.length === 0) return;
+  const row = (k: string, v: string) => para(`<strong>${k}:</strong> ${esc(v)}`);
+  await transporter.sendMail({
+    from: sender(d.businessName),
+    to,
+    subject: d.subject,
+    html: shell(d.businessName,
+      para(esc(d.intro)) + row('Expense', d.number) + row('Description', d.description) + row('Amount', d.amount) +
+      row('Raised by', d.raisedBy) + (d.comment ? row('Comment', d.comment) : '') +
+      (d.url ? button(d.url, 'Open expense') : '')),
+  });
+}
+
+export async function sendDailySummaryEmail(
+  to: string[],
+  d: { businessName: string; date: string; sales?: { count: number; total: string } | null; lowStock: { name: string; stock: string; reorder: string }[]; lowStockTotal: number; url?: string },
+) {
+  if (to.length === 0) return;
+  const stock = d.lowStockTotal
+    ? para(`<strong>${d.lowStockTotal} item(s) at or below reorder level</strong>`) +
+      para(d.lowStock.map((p) => `${esc(p.name)}: ${esc(p.stock)} left (reorder at ${esc(p.reorder)})`).join('<br>')) +
+      (d.lowStockTotal > d.lowStock.length ? para(`…and ${d.lowStockTotal - d.lowStock.length} more.`) : '')
+    : '';
+  await transporter.sendMail({
+    from: sender(d.businessName),
+    to,
+    subject: `Daily summary for ${d.date}`,
+    html: shell(d.businessName,
+      (d.sales ? para(`<strong>Sales on ${esc(d.date)}:</strong> ${d.sales.count} sale(s), ${esc(d.sales.total)}`) : '') +
+      stock + (d.url ? button(d.url, 'Open Stock POS') : '')),
+  });
+}
+
+export async function sendTestEmail(to: string) {
+  await transporter.sendMail({
+    from: sender('Stock POS'),
+    to,
+    subject: 'Test email',
+    html: shell('Email is working', para('This message was sent from your Stock POS mail settings.')),
   });
 }

@@ -1,0 +1,774 @@
+diff -ruN a/.env.example b/.env.example
+--- a/.env.example	2027-01-01 12:10:48.759634392 +0000
++++ b/.env.example	2027-01-01 12:10:48.767541519 +0000
+@@ -24,8 +24,17 @@
+ MPESA_TRANSACTION_TYPE=CustomerPayBillOnline
+ 
+ # Email / SMS / uploads (as already used by the app)
++# Outgoing mail. Fill in from your mail host. Port 587 (STARTTLS) or 465 (TLS).
++SMTP_HOST=
++SMTP_PORT=587
++SMTP_USER=noreply@onaxsolutions.com
++SMTP_PASSWORD=
++MAIL_FROM=noreply@onaxsolutions.com
++# Old Gmail sending, used only while SMTP_HOST is empty
+ GMAIL_USER=
+ GMAIL_APP_PASSWORD=
++PLATFORM_EMAIL=                          # contact address printed on invoices and receipts
++# Support contacts are edited in Settings > Support Contacts; these apply only until first saved
+ SUPPORT_EMAIL=
+ SUPPORT_PHONE=
+ SUPPORT_WHATSAPP=
+diff -ruN a/prisma/migrations/20270101090000_platform_settings/migration.sql b/prisma/migrations/20270101090000_platform_settings/migration.sql
+--- a/prisma/migrations/20270101090000_platform_settings/migration.sql	1970-01-01 00:00:00.000000000 +0000
++++ b/prisma/migrations/20270101090000_platform_settings/migration.sql	2027-01-01 12:10:48.767057493 +0000
+@@ -0,0 +1,8 @@
++-- CreateTable
++CREATE TABLE "PlatformSetting" (
++    "key" TEXT NOT NULL,
++    "value" TEXT NOT NULL,
++    "updatedAt" TIMESTAMP(3) NOT NULL,
++
++    CONSTRAINT "PlatformSetting_pkey" PRIMARY KEY ("key")
++);
+diff -ruN a/prisma/schema.prisma b/prisma/schema.prisma
+--- a/prisma/schema.prisma	2027-01-01 12:10:48.759224481 +0000
++++ b/prisma/schema.prisma	2027-01-01 12:10:48.767130020 +0000
+@@ -1291,6 +1291,13 @@
+ }
+ 
+ // A merchant's own Daraja credentials, so customer payments land in the merchant's till/paybill.
++// Platform-wide values edited by the super admin (not per business)
++model PlatformSetting {
++  key       String   @id
++  value     String
++  updatedAt DateTime @updatedAt
++}
++
+ // consumerKey / consumerSecret / passkey are AES-256-GCM encrypted with MPESA_SECRET_KEY (see src/lib/mpesa-core.ts).
+ model MerchantMpesa {
+   merchantId     String   @id
+diff -ruN a/src/app/(dashboard)/settings/page.tsx b/src/app/(dashboard)/settings/page.tsx
+--- a/src/app/(dashboard)/settings/page.tsx	2027-01-01 12:10:48.762641327 +0000
++++ b/src/app/(dashboard)/settings/page.tsx	2027-01-01 12:10:48.769986801 +0000
+@@ -2,6 +2,7 @@
+ 
+ import { useEffect, useRef, useState } from 'react';
+ import { MpesaSettings } from '@/components/settings/MpesaSettings';
++import { SupportContactsSettings } from '@/components/settings/SupportContactsSettings';
+ import { useQueryClient } from '@tanstack/react-query';
+ import { parseImageUrl } from '@/lib/image-url';
+ import {
+@@ -16,6 +17,7 @@
+     ArrowUp,
+     ArrowDown,
+     Store,
++    LifeBuoy,
+ } from 'lucide-react';
+ import Link from 'next/link';
+ import { useRouter, usePathname, useSearchParams } from 'next/navigation';
+@@ -42,6 +44,7 @@
+     { id: 'payment', label: 'Payment Requests', icon: RefreshCw },
+     { id: 'notifications', label: 'Notifications', icon: Bell },
+     { id: 'store', label: 'Online Store', icon: Store },
++    { id: 'support', label: 'Support Contacts', icon: LifeBuoy },
+     { id: 'users', label: 'User Management', icon: Users },
+     { id: 'roles', label: 'Roles & Permissions', icon: KeyRound },
+     { id: 'security', label: 'Security', icon: Shield },
+@@ -51,7 +54,7 @@
+ ];
+ 
+ // Tabs that manage their own save flow
+-const NO_SAVE_TABS = ['users', 'roles', 'catalog', 'appearance'];
++const NO_SAVE_TABS = ['users', 'roles', 'catalog', 'appearance', 'support'];
+ 
+ 
+ export default function SettingsPage() {
+@@ -77,7 +80,7 @@
+     const saveMutation = useSaveSettings();
+ 
+     const isAdmin = data?.isSuperAdmin === true;
+-    const visibleTabs = TABS.filter(t => t.id !== 'catalog' || isAdmin);
++    const visibleTabs = TABS.filter(t => (t.id !== 'catalog' || isAdmin) && (t.id !== 'support' || me?.isSuperAdmin));
+     const requested = searchParams.get('tab');
+     const activeTab = visibleTabs.some(t => t.id === requested) ? requested! : 'business';
+ 
+@@ -164,6 +167,7 @@
+                         {activeTab === 'pos' && <POSTab form={form} set={set} />}
+                         {activeTab === 'notifications' && <NotificationsTab form={form} set={set} />}
+                         {activeTab === 'store' && <OnlineStoreTab form={form} set={set} />}
++                        {activeTab === 'support' && <SupportContactsSettings />}
+                         {activeTab === 'users' && <UserManagementTab />}
+                         {activeTab === 'security' && <SecurityTab form={form} set={set} />}
+                         {activeTab === 'catalog' && isAdmin && <CatalogTab />}
+diff -ruN a/src/app/api/cron/daily-summary/route.ts b/src/app/api/cron/daily-summary/route.ts
+--- a/src/app/api/cron/daily-summary/route.ts	1970-01-01 00:00:00.000000000 +0000
++++ b/src/app/api/cron/daily-summary/route.ts	2027-01-01 12:10:48.769746099 +0000
+@@ -0,0 +1,61 @@
++// Once a day: yesterday's sales (Daily Sales Report switch) and low stock (Email Notifications switch) to admins.
++import { NextRequest, NextResponse } from 'next/server';
++import { prisma } from '@/lib/prisma';
++import { appUrl } from '@/lib/app-url';
++import { isCronAuthorized } from '@/lib/cron-auth';
++import { sendDailySummaryEmail } from '@/lib/email';
++import { notificationPrefs, staffEmails } from '@/lib/notify.server';
++import { addDays, todayIn, zonedDayStart } from '@/lib/reports/dates';
++
++export async function GET(request: NextRequest) {
++  if (!isCronAuthorized(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
++
++  const merchants = await prisma.merchant.findMany({
++    where: { isActive: true },
++    select: { id: true, name: true, currency: true, timezone: true },
++  });
++  const results = { sent: 0, skipped: 0, failed: 0 };
++
++  for (const m of merchants) {
++    try {
++      const prefs = await notificationPrefs(m.id);
++      const today = todayIn(m.timezone);
++      const date = addDays(today, -1);
++
++      const sales = prefs.dailyReport
++        ? await prisma.sale.aggregate({
++            where: { merchantId: m.id, createdAt: { gte: zonedDayStart(date, m.timezone), lt: zonedDayStart(today, m.timezone) } },
++            _count: true,
++            _sum: { total: true },
++          })
++        : null;
++
++      // Same rule as the Inventory screen: stock at or below the product's reorder level
++      const where = { merchantId: m.id, isActive: true, isService: false, currentStock: { lte: prisma.product.fields.reorderLevel } };
++      const [lowStockTotal, low] = prefs.alerts
++        ? await Promise.all([
++            prisma.product.count({ where }),
++            prisma.product.findMany({ where, orderBy: { currentStock: 'asc' }, take: 20, select: { name: true, currentStock: true, reorderLevel: true } }),
++          ])
++        : [0, []];
++
++      // Nothing to report: send nothing
++      const to = sales?._count || lowStockTotal ? await staffEmails(m.id) : [];
++      if (to.length === 0) { results.skipped++; continue; }
++
++      await sendDailySummaryEmail(to, {
++        businessName: m.name,
++        date,
++        sales: sales ? { count: sales._count, total: `${m.currency} ${Number(sales._sum.total ?? 0).toLocaleString('en-KE')}` } : null,
++        lowStock: low.map((p) => ({ name: p.name, stock: String(Number(p.currentStock)), reorder: String(Number(p.reorderLevel)) })),
++        lowStockTotal,
++        url: appUrl() || undefined,
++      });
++      results.sent++;
++    } catch (err) {
++      console.error(`[daily-summary] failed for merchant ${m.id}`, err);
++      results.failed++;
++    }
++  }
++  return NextResponse.json(results);
++}
+diff -ruN a/src/app/api/expenses/[id]/actions/route.ts b/src/app/api/expenses/[id]/actions/route.ts
+--- a/src/app/api/expenses/[id]/actions/route.ts	2027-01-01 12:10:48.760820175 +0000
++++ b/src/app/api/expenses/[id]/actions/route.ts	2027-01-01 12:10:48.768650531 +0000
+@@ -3,6 +3,7 @@
+ import { prisma } from '@/lib/prisma';
+ import { getActor } from '@/lib/auth';
+ import { canActOnExpense } from '@/lib/expense-guard';
++import { notifyExpense } from '@/lib/expense-notify.server';
+ import { resolveStoreId, StoreAccessError } from '@/lib/store-access';
+ 
+ async function __POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+@@ -25,12 +26,12 @@
+     case 'submit': {
+       if (expense.status !== 'DRAFT')
+         return NextResponse.json({ error: 'Only DRAFT expenses can be submitted' }, { status: 400 });
+-      return NextResponse.json(
+-        await prisma.expense.update({
+-          where: { id: (await params).id },
+-          data: { status: 'SUBMITTED' },
+-        })
+-      );
++      const submitted = await prisma.expense.update({
++        where: { id: expense.id },
++        data: { status: 'SUBMITTED' },
++      });
++      void notifyExpense(expense.id, 'submit', actor.userId);
++      return NextResponse.json(submitted);
+     }
+ 
+     case 'approve': {
+@@ -52,6 +53,7 @@
+           },
+         }),
+       ]);
++      void notifyExpense(expense.id, 'approve', actor.userId, comment);
+       return NextResponse.json(updated);
+     }
+ 
+@@ -74,6 +76,7 @@
+           },
+         }),
+       ]);
++      void notifyExpense(expense.id, 'reject', actor.userId, comment);
+       return NextResponse.json(updated);
+     }
+ 
+@@ -100,8 +103,7 @@
+         }
+       }
+ 
+-      return NextResponse.json(
+-        await prisma.expense.update({
++      const paid = await prisma.expense.update({
+           where: { id: (await params).id },
+           data: {
+             status: 'PAID',
+@@ -110,8 +112,9 @@
+             paymentReference: paymentReference || null,
+             storeId: paidFromStore,
+           },
+-        })
+-      );
++        });
++      void notifyExpense(expense.id, 'pay', actor.userId);
++      return NextResponse.json(paid);
+     }
+ 
+     case 'void': {
+diff -ruN a/src/app/api/settings/support/route.ts b/src/app/api/settings/support/route.ts
+--- a/src/app/api/settings/support/route.ts	1970-01-01 00:00:00.000000000 +0000
++++ b/src/app/api/settings/support/route.ts	2027-01-01 12:10:48.767907839 +0000
+@@ -0,0 +1,50 @@
++// Support contacts (super admin only). GET reads, PUT saves, POST sends a test email to yourself.
++import { NextRequest, NextResponse } from 'next/server';
++import { withAudit } from '@/lib/audit.server';
++import { getActor, getCurrentUser } from '@/lib/auth';
++import { sendTestEmail } from '@/lib/email';
++import { getSupportContacts, saveSupportContacts, SUPPORT_FIELDS, type SupportContacts } from '@/lib/support-contacts.server';
++
++const fail = (error: string, status = 400) => NextResponse.json({ error }, { status });
++
++async function guard() {
++  const actor = await getActor();
++  if (!actor) return fail('Unauthorized', 401);
++  return actor.isSuperAdmin ? null : fail('Forbidden', 403);
++}
++
++export async function GET() {
++  return (await guard()) ?? NextResponse.json(await getSupportContacts());
++}
++
++async function __PUT(request: NextRequest) {
++  const denied = await guard();
++  if (denied) return denied;
++  const body = await request.json().catch(() => null);
++  if (!body) return fail('Invalid request');
++
++  const values = Object.fromEntries(SUPPORT_FIELDS.map((k) => [k, String(body[k] ?? '').trim()])) as SupportContacts;
++  if (values.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) return fail('Enter a valid support email');
++  if (values.phone && !/^\+?[\d\s()-]{7,20}$/.test(values.phone)) return fail('Enter a valid phone number');
++  if (values.whatsapp && !/^\d{9,15}$/.test(values.whatsapp.replace(/[\s+()-]/g, ''))) return fail('Enter the WhatsApp number with its country code');
++  if (SUPPORT_FIELDS.some((k) => values[k].length > 120)) return fail('Keep each field under 120 characters');
++
++  await saveSupportContacts(values);
++  return NextResponse.json(values);
++}
++
++async function __POST() {
++  const denied = await guard();
++  if (denied) return denied;
++  const user = await getCurrentUser();
++  try {
++    await sendTestEmail(user!.email);
++    return NextResponse.json({ sentTo: user!.email });
++  } catch (e) {
++    console.error('[mail] test email failed', e);
++    return fail(`Could not send: ${(e as Error).message}`, 502);
++  }
++}
++
++export const PUT = withAudit(__PUT);
++export const POST = withAudit(__POST);
+diff -ruN a/src/app/api/support/route.ts b/src/app/api/support/route.ts
+--- a/src/app/api/support/route.ts	2027-01-01 12:10:48.761651358 +0000
++++ b/src/app/api/support/route.ts	2027-01-01 12:10:48.769145970 +0000
+@@ -3,6 +3,7 @@
+ import { getSession } from '@/lib/auth';
+ import { clientIp, rateLimit } from '@/lib/rate-limit';
+ import { validateSupport } from '@/lib/support';
++import { getSupportContacts } from '@/lib/support-contacts.server';
+ import { nextNumber, platformDetails } from '@/lib/billing.server';
+ import { sendSupportAckEmail, sendSupportRequestEmail } from '@/lib/email';
+ 
+@@ -38,12 +39,13 @@
+   });
+ 
+   // Best effort from here: the request is already stored and visible to the super admin
+-  const inbox = process.env.SUPPORT_EMAIL || platformDetails().email;
++  const { email: supportEmail } = await getSupportContacts();
++  const inbox = supportEmail || platformDetails().email;
+   if (inbox) {
+     sendSupportRequestEmail(inbox, { ...input, ref: created.ref, signedIn: !!session })
+       .catch((e) => console.error('[support] inbox email failed', e));
+   }
+-  sendSupportAckEmail(input.email, { ref: created.ref, name: input.name, topic: input.topic })
++  sendSupportAckEmail(input.email, { ref: created.ref, name: input.name, topic: input.topic, replyTo: inbox || undefined })
+     .catch((e) => console.error('[support] acknowledgement email failed', e));
+ 
+   return NextResponse.json({ ok: true, ref: created.ref }, { status: 201 });
+diff -ruN a/src/app/support/page.tsx b/src/app/support/page.tsx
+--- a/src/app/support/page.tsx	2027-01-01 12:10:48.759845254 +0000
++++ b/src/app/support/page.tsx	2027-01-01 12:10:48.767717826 +0000
+@@ -4,10 +4,11 @@
+ import { PublicShell } from '@/components/PublicShell';
+ import { SupportForm } from '@/components/SupportForm';
+ import { platformDetails } from '@/lib/billing.server';
++import { getSupportContacts } from '@/lib/support-contacts.server';
+ import { PAY_NUMBER } from '@/lib/billing-shared';
+ 
+ export const metadata: Metadata = { title: 'Contact Support' };
+-export const dynamic = 'force-dynamic'; // contact details come from the server environment
++export const dynamic = 'force-dynamic'; // contact details are edited in Settings
+ 
+ const FAQ = [
+   {
+@@ -32,12 +33,12 @@
+   },
+ ];
+ 
+-export default function SupportPage() {
++export default async function SupportPage() {
+   const p = platformDetails();
+-  const email = process.env.SUPPORT_EMAIL || '';
+-  const phone = process.env.SUPPORT_PHONE || PAY_NUMBER;
+-  const whatsapp = (process.env.SUPPORT_WHATSAPP || '').replace(/[^\d]/g, ''); // international format, e.g. 254712345678
+-  const hours = process.env.SUPPORT_HOURS || '';
++  const contacts = await getSupportContacts();
++  const { email, hours } = contacts;
++  const phone = contacts.phone || PAY_NUMBER;
++  const whatsapp = contacts.whatsapp.replace(/[^\d]/g, ''); // international format, e.g. 254712345678
+ 
+   const cards = [
+     email && { icon: Mail, title: 'Email', text: email, href: `mailto:${email}` },
+diff -ruN a/src/app/terms/page.tsx b/src/app/terms/page.tsx
+--- a/src/app/terms/page.tsx	2027-01-01 12:10:48.759765458 +0000
++++ b/src/app/terms/page.tsx	2027-01-01 12:10:48.767671349 +0000
+@@ -2,6 +2,7 @@
+ import Link from 'next/link';
+ import { PublicShell } from '@/components/PublicShell';
+ import { platformDetails } from '@/lib/billing.server';
++import { getSupportContacts } from '@/lib/support-contacts.server';
+ import { GRACE_DAYS } from '@/lib/billing-shared';
+ import { TERMS_UPDATED_LABEL, TERMS_VERSION } from '@/lib/legal';
+ 
+@@ -15,10 +16,10 @@
+   <ul className="list-disc pl-6 space-y-1.5 text-gray-800 leading-relaxed marker:text-gray-500">{items.map((x, i) => <li key={i}>{x}</li>)}</ul>
+ );
+ 
+-export default function TermsPage() {
++export default async function TermsPage() {
+   const p = platformDetails();
+   const us = p.name;
+-  const contactEmail = process.env.SUPPORT_EMAIL || p.email;
++  const contactEmail = (await getSupportContacts()).email || p.email;
+ 
+   const sections: Section[] = [
+     {
+diff -ruN a/src/components/settings/SupportContactsSettings.tsx b/src/components/settings/SupportContactsSettings.tsx
+--- a/src/components/settings/SupportContactsSettings.tsx	1970-01-01 00:00:00.000000000 +0000
++++ b/src/components/settings/SupportContactsSettings.tsx	2027-01-01 12:10:48.770994705 +0000
+@@ -0,0 +1,78 @@
++'use client';
++
++import { useEffect, useState } from 'react';
++import { Loader2, Save, Send } from 'lucide-react';
++
++const FIELDS = [
++    { key: 'email', label: 'Support email', placeholder: 'support@example.com', hint: 'Shown on the support page. New support requests are sent here' },
++    { key: 'phone', label: 'Support phone', placeholder: '+254 700 000000', hint: 'If empty, the payment number is shown' },
++    { key: 'whatsapp', label: 'WhatsApp', placeholder: '254712345678', hint: 'With country code' },
++    { key: 'hours', label: 'Support hours', placeholder: 'Mon–Fri, 8am–6pm', hint: '' },
++] as const;
++
++type Values = Record<(typeof FIELDS)[number]['key'], string>;
++
++async function call(init?: RequestInit) {
++    const res = await fetch('/api/settings/support', init);
++    const data = await res.json().catch(() => ({}));
++    if (!res.ok) throw new Error(data.error ?? 'Request failed');
++    return data;
++}
++
++export function SupportContactsSettings() {
++    const [values, setValues] = useState<Values | null>(null);
++    const [busy, setBusy] = useState(false);
++    const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
++
++    useEffect(() => {
++        call().then(setValues).catch(e => setMessage({ ok: false, text: e.message }));
++    }, []);
++
++    async function run(init: RequestInit, done: (data: { sentTo?: string }) => string) {
++        setBusy(true);
++        setMessage(null);
++        try {
++            setMessage({ ok: true, text: done(await call(init)) });
++        } catch (e) {
++            setMessage({ ok: false, text: (e as Error).message });
++        } finally {
++            setBusy(false);
++        }
++    }
++
++    const status = message && <p className={`text-sm ${message.ok ? 'text-green-600' : 'text-red-600'}`}>{message.text}</p>;
++    if (!values) return status || <div className="flex justify-center py-10"><Loader2 className="w-8 h-8 text-blue-600 animate-spin" /></div>;
++
++    return (
++        <div className="space-y-5">
++            <div>
++                <h2 className="text-lg font-semibold text-gray-900">Support Contacts</h2>
++                <p className="text-sm text-gray-500 mt-0.5">Platform-wide. Shown to every business on the support page.</p>
++            </div>
++            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
++                {FIELDS.map(f => (
++                    <label key={f.key} className="block">
++                        <span className="block text-sm font-medium text-gray-700 mb-1.5">{f.label}</span>
++                        <input value={values[f.key]} placeholder={f.placeholder} maxLength={120}
++                            onChange={e => setValues({ ...values, [f.key]: e.target.value })}
++                            className="w-full px-4 py-2 border border-gray-300 rounded-lg text-sm text-gray-900 bg-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500" />
++                        {f.hint && <span className="block text-xs text-gray-500 mt-1">{f.hint}</span>}
++                    </label>
++                ))}
++            </div>
++            {status}
++            <div className="pt-5 border-t border-gray-200 flex flex-wrap justify-end gap-3">
++                <button type="button" disabled={busy}
++                    onClick={() => run({ method: 'POST' }, d => `Test email sent to ${d.sentTo}`)}
++                    className="px-4 py-2.5 border border-gray-300 rounded-lg text-sm font-medium hover:bg-gray-50 flex items-center gap-2 disabled:opacity-50">
++                    <Send className="w-4 h-4" /> Send test email
++                </button>
++                <button type="button" disabled={busy}
++                    onClick={() => run({ method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(values) }, () => 'Saved successfully')}
++                    className="px-6 py-2.5 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 flex items-center gap-2 disabled:bg-gray-400">
++                    {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Save Changes
++                </button>
++            </div>
++        </div>
++    );
++}
+diff -ruN a/src/lib/email.ts b/src/lib/email.ts
+--- a/src/lib/email.ts	2027-01-01 12:10:48.764675256 +0000
++++ b/src/lib/email.ts	2027-01-01 12:10:48.771769300 +0000
+@@ -1,20 +1,32 @@
+ import nodemailer from 'nodemailer';
+ 
++// Any SMTP server. While SMTP_HOST is unset the old Gmail settings are used, so nothing breaks before the switch.
++const useSmtp = !!process.env.SMTP_HOST;
++const port = Number(process.env.SMTP_PORT || 587);
++
+ const transporter = nodemailer.createTransport({
+-  host:   'smtp.gmail.com',
+-  port:   587,
+-  secure: false,
++  host:   process.env.SMTP_HOST || 'smtp.gmail.com',
++  port,
++  secure: port === 465, // 465 = TLS from the start; 587 upgrades with STARTTLS
++  requireTLS: port !== 465,
+   auth: {
+-    user: process.env.GMAIL_USER,
+-    pass: process.env.GMAIL_APP_PASSWORD,  // Gmail App Password, not your login password
++    user: useSmtp ? process.env.SMTP_USER : process.env.GMAIL_USER,
++    pass: useSmtp ? process.env.SMTP_PASSWORD : process.env.GMAIL_APP_PASSWORD,
+   },
+ });
++
++/** The From header. The address is MAIL_FROM (e.g. a noreply mailbox), else the account we sign in with. */
++const sender = (name: string) => ({
++  name,
++  address: (useSmtp ? process.env.MAIL_FROM || process.env.SMTP_USER : process.env.GMAIL_USER) || '',
++});
++
+ const esc = (s: unknown) =>
+   String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+ 
+ export async function sendLoginOtpEmail(to: string, otp: string, businessName: string) {
+   await transporter.sendMail({
+-    from: `"${businessName}" <${process.env.GMAIL_USER}>`,
++    from: sender(businessName),
+     to,
+     subject: 'Your sign-in code',
+     html: `
+@@ -36,7 +48,7 @@
+ 
+ export async function sendOtpEmail(to: string, otp: string, businessName: string) {
+   await transporter.sendMail({
+-    from:    `"${businessName}" <${process.env.GMAIL_USER}>`,
++    from:    sender(businessName),
+     to,
+     subject: 'Your password reset code',
+     html: `
+@@ -98,7 +110,7 @@
+     .join('');
+ 
+   await transporter.sendMail({
+-    from: `"${businessName}" <${process.env.GMAIL_USER}>`,
++    from: sender(businessName),
+     to: to.join(','),
+     subject: `New order ${order.orderNumber} — ${formatMoney(order.total, order.currency)}`,
+     html: `
+@@ -177,7 +189,7 @@
+ 
+ export async function sendSignupCodeEmail(to: string, code: string, businessName: string) {
+   await transporter.sendMail({
+-    from: `"Stock POS" <${process.env.GMAIL_USER}>`,
++    from: sender('Stock POS'),
+     to,
+     subject: 'Confirm your email',
+     html: shell('Confirm your email',
+@@ -190,7 +202,7 @@
+ 
+ export async function sendWelcomeEmail(to: string, businessName: string, loginUrl: string, businessCode: string, trialEnds?: Date | null) {
+   await transporter.sendMail({
+-    from: `"Stock POS" <${process.env.GMAIL_USER}>`,
++    from: sender('Stock POS'),
+     to,
+     subject: `Welcome to Stock POS, ${businessName}`,
+     html: shell(`Welcome, ${businessName}`,
+@@ -223,7 +235,7 @@
+     'LAPSED': 'Your account has moved to the Free plan. Your data is safe; renew to get your features back.',
+   }[d.stage];
+   await transporter.sendMail({
+-    from: `"Stock POS" <${process.env.GMAIL_USER}>`,
++    from: sender('Stock POS'),
+     to,
+     subject,
+     html: shell(d.businessName, para(text) + button(d.billingUrl, 'Renew now')),
+@@ -235,7 +247,7 @@
+   d: { businessName: string; planName: string; amount: string; receiptNumber: string; periodEnd: Date; billingUrl: string },
+ ) {
+   await transporter.sendMail({
+-    from: `"Stock POS" <${process.env.GMAIL_USER}>`,
++    from: sender('Stock POS'),
+     to,
+     subject: `Payment received – ${d.receiptNumber}`,
+     html: shell(d.businessName,
+@@ -252,7 +264,7 @@
+   d: { ref: string; name: string; email: string; businessCode?: string | null; topic: string; message: string; signedIn: boolean },
+ ) {
+   await transporter.sendMail({
+-    from: `"Stock POS" <${process.env.GMAIL_USER}>`,
++    from: sender('Stock POS'),
+     to,
+     replyTo: `"${d.name.replace(/"/g, '')}" <${d.email}>`, // hitting Reply answers the customer
+     subject: `[${d.ref}] ${d.topic} – ${d.name}`,
+@@ -264,10 +276,11 @@
+   });
+ }
+ 
+-export async function sendSupportAckEmail(to: string, d: { ref: string; name: string; topic: string }) {
++export async function sendSupportAckEmail(to: string, d: { ref: string; name: string; topic: string; replyTo?: string }) {
+   await transporter.sendMail({
+-    from: `"Stock POS" <${process.env.GMAIL_USER}>`,
++    from: sender('Stock POS'),
+     to,
++    ...(d.replyTo ? { replyTo: d.replyTo } : {}), // the sender address may be a noreply mailbox
+     subject: `We received your message (${d.ref})`,
+     html: shell('We got your message',
+       para(`Hi ${esc(d.name)}, thanks for contacting us about <strong>${esc(d.topic)}</strong>.`) +
+@@ -283,7 +296,7 @@
+ ) {
+   const row = (k: string, v?: string | null) => (v ? para(`<strong>${esc(k)}:</strong> ${esc(v)}`) : '');
+   await transporter.sendMail({
+-    from: `"Stock POS" <${process.env.GMAIL_USER}>`,
++    from: sender('Stock POS'),
+     to,
+     ...(d.email ? { replyTo: `"${d.name.replace(/"/g, '')}" <${d.email}>` } : {}),
+     subject: `New "Sell with us" application ${d.ref} – ${d.businessName || d.name}`,
+@@ -297,7 +310,7 @@
+ 
+ export async function sendSellerInquiryAckEmail(to: string, d: { storeName: string; name: string; ref: string }) {
+   await transporter.sendMail({
+-    from: `"Stock POS" <${process.env.GMAIL_USER}>`,
++    from: sender('Stock POS'),
+     to,
+     subject: `We received your application (${d.ref})`,
+     html: shell('Thank you',
+@@ -305,3 +318,51 @@
+       para(`Your reference is <strong>${esc(d.ref)}</strong>. They will contact you if there is a match.`)),
+   });
+ }
++
++// ── Expense, daily summary and test emails ──────────────────────────────────
++
++export async function sendExpenseEmail(
++  to: string[],
++  d: { businessName: string; subject: string; intro: string; number: string; description: string; amount: string; raisedBy: string; comment?: string | null; url?: string },
++) {
++  if (to.length === 0) return;
++  const row = (k: string, v: string) => para(`<strong>${k}:</strong> ${esc(v)}`);
++  await transporter.sendMail({
++    from: sender(d.businessName),
++    to,
++    subject: d.subject,
++    html: shell(d.businessName,
++      para(esc(d.intro)) + row('Expense', d.number) + row('Description', d.description) + row('Amount', d.amount) +
++      row('Raised by', d.raisedBy) + (d.comment ? row('Comment', d.comment) : '') +
++      (d.url ? button(d.url, 'Open expense') : '')),
++  });
++}
++
++export async function sendDailySummaryEmail(
++  to: string[],
++  d: { businessName: string; date: string; sales?: { count: number; total: string } | null; lowStock: { name: string; stock: string; reorder: string }[]; lowStockTotal: number; url?: string },
++) {
++  if (to.length === 0) return;
++  const stock = d.lowStockTotal
++    ? para(`<strong>${d.lowStockTotal} item(s) at or below reorder level</strong>`) +
++      para(d.lowStock.map((p) => `${esc(p.name)}: ${esc(p.stock)} left (reorder at ${esc(p.reorder)})`).join('<br>')) +
++      (d.lowStockTotal > d.lowStock.length ? para(`…and ${d.lowStockTotal - d.lowStock.length} more.`) : '')
++    : '';
++  await transporter.sendMail({
++    from: sender(d.businessName),
++    to,
++    subject: `Daily summary for ${d.date}`,
++    html: shell(d.businessName,
++      (d.sales ? para(`<strong>Sales on ${esc(d.date)}:</strong> ${d.sales.count} sale(s), ${esc(d.sales.total)}`) : '') +
++      stock + (d.url ? button(d.url, 'Open Stock POS') : '')),
++  });
++}
++
++export async function sendTestEmail(to: string) {
++  await transporter.sendMail({
++    from: sender('Stock POS'),
++    to,
++    subject: 'Test email',
++    html: shell('Email is working', para('This message was sent from your Stock POS mail settings.')),
++  });
++}
+diff -ruN a/src/lib/expense-notify.server.ts b/src/lib/expense-notify.server.ts
+--- a/src/lib/expense-notify.server.ts	1970-01-01 00:00:00.000000000 +0000
++++ b/src/lib/expense-notify.server.ts	2027-01-01 12:10:48.772289022 +0000
+@@ -0,0 +1,47 @@
++// src/lib/expense-notify.server.ts — emails for expense status changes. Never throws: mail must not break the action.
++//   submit                → admins and approvers (not the person who raised it)
++//   approve / reject / pay → the person who raised it (unless they did it themselves)
++import { prisma } from '@/lib/prisma';
++import { appUrl } from '@/lib/app-url';
++import { sendExpenseEmail } from '@/lib/email';
++import { notificationPrefs, staffEmails } from '@/lib/notify.server';
++
++const COPY = {
++  submit:  { word: 'needs approval', intro: 'An expense was submitted and is waiting for approval.' },
++  approve: { word: 'approved',       intro: 'Your expense was approved.' },
++  reject:  { word: 'rejected',       intro: 'Your expense was rejected.' },
++  pay:     { word: 'paid',           intro: 'Your expense was marked as paid.' },
++};
++
++export async function notifyExpense(expenseId: string, action: keyof typeof COPY, actorId: string, comment?: string) {
++  try {
++    const e = await prisma.expense.findUnique({
++      where: { id: expenseId },
++      include: {
++        user: { select: { id: true, name: true, email: true, isActive: true } },
++        merchant: { select: { name: true } },
++      },
++    });
++    if (!e || !(await notificationPrefs(e.merchantId)).alerts) return;
++
++    const to = action === 'submit'
++      ? await staffEmails(e.merchantId, 'expenses.approve', e.userId)
++      : e.user.isActive && e.user.id !== actorId ? [e.user.email] : [];
++
++    const amount = `${e.currency} ${Number(e.total).toLocaleString('en-KE')}`;
++    const base = appUrl();
++    await sendExpenseEmail(to, {
++      businessName: e.merchant.name,
++      subject: `Expense ${e.expenseNumber} ${COPY[action].word}: ${amount}`,
++      intro: COPY[action].intro,
++      number: e.expenseNumber,
++      description: e.description,
++      amount,
++      raisedBy: e.user.name,
++      comment,
++      url: base ? `${base}/expenses/${e.id}` : undefined,
++    });
++  } catch (err) {
++    console.error(`[expense] ${action} email failed`, err);
++  }
++}
+diff -ruN a/src/lib/notify.server.ts b/src/lib/notify.server.ts
+--- a/src/lib/notify.server.ts	1970-01-01 00:00:00.000000000 +0000
++++ b/src/lib/notify.server.ts	2027-01-01 12:10:48.772282818 +0000
+@@ -0,0 +1,25 @@
++// src/lib/notify.server.ts — who gets business alerts, and whether the business wants them.
++import { prisma } from '@/lib/prisma';
++
++/** Active users of this business who are admins or hold `permission`. */
++export async function staffEmails(merchantId: string, permission?: string, excludeUserId?: string): Promise<string[]> {
++  const staff = await prisma.user.findMany({
++    where: {
++      merchantId,
++      isActive: true,
++      ...(excludeUserId && { id: { not: excludeUserId } }),
++      role: { OR: [{ isAdmin: true }, ...(permission ? [{ grants: { some: { permission } } }] : [])] },
++    },
++    select: { email: true },
++  });
++  return [...new Set(staff.map((s) => s.email))];
++}
++
++/** Notification switches are on unless saved as 'false', matching what Settings shows. */
++export async function notificationPrefs(merchantId: string) {
++  const rows = await prisma.settings.findMany({
++    where: { merchantId, key: { in: ['email_notifications', 'daily_report_email'] } },
++  });
++  const on = (key: string) => rows.find((r) => r.key === key)?.value !== 'false';
++  return { alerts: on('email_notifications'), dailyReport: on('daily_report_email') };
++}
+diff -ruN a/src/lib/scheduler.ts b/src/lib/scheduler.ts
+--- a/src/lib/scheduler.ts	2027-01-01 12:10:48.764568930 +0000
++++ b/src/lib/scheduler.ts	2027-01-01 12:10:48.771702951 +0000
+@@ -10,6 +10,12 @@
+       headers: { 'x-cron-secret': process.env.CRON_SECRET! },
+     });
+   });
++  // Yesterday's sales and low stock, to each business's admins
++  cron.schedule('30 7 * * *', async () => {
++    await fetch(`${base}/api/cron/daily-summary`, {
++      headers: { 'x-cron-secret': process.env.CRON_SECRET! },
++    });
++  });
+   // Plan renewal reminders, and moving expired plans off paid features
+   cron.schedule('0 7 * * *', async () => {
+     await fetch(`${base}/api/cron/billing-reminders`, {
+diff -ruN a/src/lib/support-contacts.server.ts b/src/lib/support-contacts.server.ts
+--- a/src/lib/support-contacts.server.ts	1970-01-01 00:00:00.000000000 +0000
++++ b/src/lib/support-contacts.server.ts	2027-01-01 12:10:48.772295238 +0000
+@@ -0,0 +1,28 @@
++// src/lib/support-contacts.server.ts — support contact details. Saved in Settings; until then the env value applies.
++// A saved empty value wins over env, so a field can be cleared.
++import { prisma } from '@/lib/prisma';
++
++const FIELDS = {
++  email:    { key: 'support_email',    env: 'SUPPORT_EMAIL' },
++  phone:    { key: 'support_phone',    env: 'SUPPORT_PHONE' },
++  whatsapp: { key: 'support_whatsapp', env: 'SUPPORT_WHATSAPP' },
++  hours:    { key: 'support_hours',    env: 'SUPPORT_HOURS' },
++} as const;
++
++export type SupportContacts = Record<keyof typeof FIELDS, string>;
++export const SUPPORT_FIELDS = Object.keys(FIELDS) as (keyof SupportContacts)[];
++
++export async function getSupportContacts(): Promise<SupportContacts> {
++  const rows = await prisma.platformSetting.findMany({ where: { key: { in: Object.values(FIELDS).map((f) => f.key) } } });
++  return Object.fromEntries(SUPPORT_FIELDS.map((name) => {
++    const { key, env } = FIELDS[name];
++    return [name, rows.find((r) => r.key === key)?.value ?? process.env[env] ?? ''];
++  })) as SupportContacts;
++}
++
++export async function saveSupportContacts(values: SupportContacts) {
++  await prisma.$transaction(SUPPORT_FIELDS.map((name) => {
++    const { key } = FIELDS[name];
++    return prisma.platformSetting.upsert({ where: { key }, update: { value: values[name] }, create: { key, value: values[name] } });
++  }));
++}
