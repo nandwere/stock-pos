@@ -10,6 +10,12 @@ export function startScheduler() {
       headers: { 'x-cron-secret': process.env.CRON_SECRET! },
     });
   });
+  // Yesterday's sales and low stock, to each business's admins
+  cron.schedule('30 7 * * *', async () => {
+    await fetch(`${base}/api/cron/daily-summary`, {
+      headers: { 'x-cron-secret': process.env.CRON_SECRET! },
+    });
+  });
   // Plan renewal reminders, and moving expired plans off paid features
   cron.schedule('0 7 * * *', async () => {
     await fetch(`${base}/api/cron/billing-reminders`, {

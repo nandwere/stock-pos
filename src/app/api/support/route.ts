@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/auth';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
 import { validateSupport } from '@/lib/support';
+import { getSupportContacts } from '@/lib/support-contacts.server';
 import { nextNumber, platformDetails } from '@/lib/billing.server';
 import { sendSupportAckEmail, sendSupportRequestEmail } from '@/lib/email';
 
@@ -38,12 +39,13 @@ export async function POST(request: NextRequest) {
   });
 
   // Best effort from here: the request is already stored and visible to the super admin
-  const inbox = process.env.SUPPORT_EMAIL || platformDetails().email;
+  const { email: supportEmail } = await getSupportContacts();
+  const inbox = supportEmail || platformDetails().email;
   if (inbox) {
     sendSupportRequestEmail(inbox, { ...input, ref: created.ref, signedIn: !!session })
       .catch((e) => console.error('[support] inbox email failed', e));
   }
-  sendSupportAckEmail(input.email, { ref: created.ref, name: input.name, topic: input.topic })
+  sendSupportAckEmail(input.email, { ref: created.ref, name: input.name, topic: input.topic, replyTo: inbox || undefined })
     .catch((e) => console.error('[support] acknowledgement email failed', e));
 
   return NextResponse.json({ ok: true, ref: created.ref }, { status: 201 });

@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { PublicShell } from '@/components/PublicShell';
 import { platformDetails } from '@/lib/billing.server';
+import { getSupportContacts } from '@/lib/support-contacts.server';
 import { GRACE_DAYS } from '@/lib/billing-shared';
 import { TERMS_UPDATED_LABEL, TERMS_VERSION } from '@/lib/legal';
 
@@ -15,10 +16,10 @@ const UL = ({ items }: { items: React.ReactNode[] }) => (
   <ul className="list-disc pl-6 space-y-1.5 text-gray-800 leading-relaxed marker:text-gray-500">{items.map((x, i) => <li key={i}>{x}</li>)}</ul>
 );
 
-export default function TermsPage() {
+export default async function TermsPage() {
   const p = platformDetails();
   const us = p.name;
-  const contactEmail = process.env.SUPPORT_EMAIL || p.email;
+  const contactEmail = (await getSupportContacts()).email || p.email;
 
   const sections: Section[] = [
     {

@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getActor } from '@/lib/auth';
 import { canActOnExpense } from '@/lib/expense-guard';
+import { notifyExpense } from '@/lib/expense-notify.server';
 import { resolveStoreId, StoreAccessError } from '@/lib/store-access';
 
 async function __POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -25,12 +26,12 @@ async function __POST(request: NextRequest, { params }: { params: Promise<{ id: 
     case 'submit': {
       if (expense.status !== 'DRAFT')
         return NextResponse.json({ error: 'Only DRAFT expenses can be submitted' }, { status: 400 });
-      return NextResponse.json(
-        await prisma.expense.update({
-          where: { id: (await params).id },
-          data: { status: 'SUBMITTED' },
-        })
-      );
+      const submitted = await prisma.expense.update({
+        where: { id: expense.id },
+        data: { status: 'SUBMITTED' },
+      });
+      void notifyExpense(expense.id, 'submit', actor.userId);
+      return NextResponse.json(submitted);
     }
 
     case 'approve': {
@@ -52,6 +53,7 @@ async function __POST(request: NextRequest, { params }: { params: Promise<{ id: 
           },
         }),
       ]);
+      void notifyExpense(expense.id, 'approve', actor.userId, comment);
       return NextResponse.json(updated);
     }
 
@@ -74,6 +76,7 @@ async function __POST(request: NextRequest, { params }: { params: Promise<{ id: 
           },
         }),
       ]);
+      void notifyExpense(expense.id, 'reject', actor.userId, comment);
       return NextResponse.json(updated);
     }
 
@@ -100,8 +103,7 @@ async function __POST(request: NextRequest, { params }: { params: Promise<{ id: 
         }
       }
 
-      return NextResponse.json(
-        await prisma.expense.update({
+      const paid = await prisma.expense.update({
           where: { id: (await params).id },
           data: {
             status: 'PAID',
@@ -110,8 +112,9 @@ async function __POST(request: NextRequest, { params }: { params: Promise<{ id: 
             paymentReference: paymentReference || null,
             storeId: paidFromStore,
           },
-        })
-      );
+        });
+      void notifyExpense(expense.id, 'pay', actor.userId);
+      return NextResponse.json(paid);
     }
 
     case 'void': {

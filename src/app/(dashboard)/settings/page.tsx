@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { MpesaSettings } from '@/components/settings/MpesaSettings';
+import { SupportContactsSettings } from '@/components/settings/SupportContactsSettings';
 import { useQueryClient } from '@tanstack/react-query';
 import { parseImageUrl } from '@/lib/image-url';
 import {
@@ -16,6 +17,7 @@ import {
     ArrowUp,
     ArrowDown,
     Store,
+    LifeBuoy,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
@@ -42,6 +44,7 @@ const TABS = [
     { id: 'payment', label: 'Payment Requests', icon: RefreshCw },
     { id: 'notifications', label: 'Notifications', icon: Bell },
     { id: 'store', label: 'Online Store', icon: Store },
+    { id: 'support', label: 'Support Contacts', icon: LifeBuoy },
     { id: 'users', label: 'User Management', icon: Users },
     { id: 'roles', label: 'Roles & Permissions', icon: KeyRound },
     { id: 'security', label: 'Security', icon: Shield },
@@ -51,7 +54,7 @@ const TABS = [
 ];
 
 // Tabs that manage their own save flow
-const NO_SAVE_TABS = ['users', 'roles', 'catalog', 'appearance'];
+const NO_SAVE_TABS = ['users', 'roles', 'catalog', 'appearance', 'support'];
 
 
 export default function SettingsPage() {
@@ -77,7 +80,7 @@ function SettingsContent() {
     const saveMutation = useSaveSettings();
 
     const isAdmin = data?.isSuperAdmin === true;
-    const visibleTabs = TABS.filter(t => t.id !== 'catalog' || isAdmin);
+    const visibleTabs = TABS.filter(t => (t.id !== 'catalog' || isAdmin) && (t.id !== 'support' || me?.isSuperAdmin));
     const requested = searchParams.get('tab');
     const activeTab = visibleTabs.some(t => t.id === requested) ? requested! : 'business';
 
@@ -164,6 +167,7 @@ function SettingsContent() {
                         {activeTab === 'pos' && <POSTab form={form} set={set} />}
                         {activeTab === 'notifications' && <NotificationsTab form={form} set={set} />}
                         {activeTab === 'store' && <OnlineStoreTab form={form} set={set} />}
+                        {activeTab === 'support' && <SupportContactsSettings />}
                         {activeTab === 'users' && <UserManagementTab />}
                         {activeTab === 'security' && <SecurityTab form={form} set={set} />}
                         {activeTab === 'catalog' && isAdmin && <CatalogTab />}

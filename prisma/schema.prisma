@@ -1291,6 +1291,13 @@ model StkPayment {
 }
 
 // A merchant's own Daraja credentials, so customer payments land in the merchant's till/paybill.
+// Platform-wide values edited by the super admin (not per business)
+model PlatformSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
 // consumerKey / consumerSecret / passkey are AES-256-GCM encrypted with MPESA_SECRET_KEY (see src/lib/mpesa-core.ts).
 model MerchantMpesa {
   merchantId     String   @id

@@ -4,10 +4,11 @@ import { Clock, LifeBuoy, Mail, MessageCircle, Phone } from 'lucide-react';
 import { PublicShell } from '@/components/PublicShell';
 import { SupportForm } from '@/components/SupportForm';
 import { platformDetails } from '@/lib/billing.server';
+import { getSupportContacts } from '@/lib/support-contacts.server';
 import { PAY_NUMBER } from '@/lib/billing-shared';
 
 export const metadata: Metadata = { title: 'Contact Support' };
-export const dynamic = 'force-dynamic'; // contact details come from the server environment
+export const dynamic = 'force-dynamic'; // contact details are edited in Settings
 
 const FAQ = [
   {
@@ -32,12 +33,12 @@ const FAQ = [
   },
 ];
 
-export default function SupportPage() {
+export default async function SupportPage() {
   const p = platformDetails();
-  const email = process.env.SUPPORT_EMAIL || '';
-  const phone = process.env.SUPPORT_PHONE || PAY_NUMBER;
-  const whatsapp = (process.env.SUPPORT_WHATSAPP || '').replace(/[^\d]/g, ''); // international format, e.g. 254712345678
-  const hours = process.env.SUPPORT_HOURS || '';
+  const contacts = await getSupportContacts();
+  const { email, hours } = contacts;
+  const phone = contacts.phone || PAY_NUMBER;
+  const whatsapp = contacts.whatsapp.replace(/[^\d]/g, ''); // international format, e.g. 254712345678
 
   const cards = [
     email && { icon: Mail, title: 'Email', text: email, href: `mailto:${email}` },
